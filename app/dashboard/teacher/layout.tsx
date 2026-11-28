@@ -13,7 +13,7 @@ export default async function TeacherLayout({ children }: TeacherLayoutProps) {
 
   return (
     <DashboardShell title={`أهلًا ${profile.full_name}`} eyebrow="لوحة المدرس">
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+      <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <TeacherSidebar />
         <div className="min-w-0">{children}</div>
       </div>

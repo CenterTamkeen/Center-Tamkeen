@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <DashboardShell title={`أهلًا ${profile.full_name}`} eyebrow="لوحة الإدارة">
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+      <div className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <AdminSidebar />
         <div className="min-w-0">{children}</div>
       </div>

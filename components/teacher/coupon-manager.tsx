@@ -244,7 +244,7 @@ function CreateCouponForm({
   );
 
   return (
-    <form action={formAction} className="card-modern space-y-4 p-5">
+    <form action={formAction} className="card-modern space-y-4 p-4 sm:p-5">
       <FormFeedback state={state} />
       <CouponFields
         courses={courses}
@@ -377,7 +377,7 @@ export function CouponManager({
           coupons.map((coupon) => (
             <article
               key={coupon.id}
-              className="glass-panel-strong rounded-xl p-5"
+              className="glass-panel-strong rounded-xl p-4 sm:p-5"
             >
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>

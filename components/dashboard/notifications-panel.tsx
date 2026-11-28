@@ -33,8 +33,8 @@ export function NotificationsPanel({ notifications }: NotificationsPanelProps) {
   }
 
   return (
-    <section className="glass-panel-strong rounded-2xl p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <section className="glass-panel-strong rounded-2xl p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="eyebrow">الإشعارات</p>
           <h2 className="text-xl font-black">آخر التنبيهات</h2>
@@ -44,7 +44,7 @@ export function NotificationsPanel({ notifications }: NotificationsPanelProps) {
             type="button"
             disabled={isPending}
             onClick={handleMarkAllRead}
-            className="bg-primary-50 text-primary-700 hover:bg-primary-100 rounded-full px-3 py-1 text-xs font-black transition-colors disabled:opacity-50"
+            className="bg-primary-50 text-primary-700 hover:bg-primary-100 rounded-full px-3 py-2 text-xs leading-5 font-black transition-colors disabled:opacity-50"
           >
             تعليم الكل كمقروء
           </button>

@@ -17,9 +17,11 @@ function StatCard({
   hint: string;
 }) {
   return (
-    <article className="card-modern p-5">
+    <article className="card-modern min-w-0 p-4 sm:p-5">
       <p className="text-foreground/55 text-sm font-semibold">{label}</p>
-      <p className="heading-gradient mt-2 text-3xl font-black">{value}</p>
+      <p className="heading-gradient mt-2 text-2xl font-black break-words sm:text-3xl">
+        {value}
+      </p>
       <p className="text-foreground/55 mt-2 text-sm leading-6">{hint}</p>
     </article>
   );

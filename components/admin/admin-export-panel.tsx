@@ -116,7 +116,7 @@ export function AdminExportPanel({ counts }: { counts: ExportDatasetCounts }) {
 
   return (
     <div className="space-y-5">
-      <section className="glass-panel-strong rounded-xl p-5">
+      <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="eyebrow">تصدير سريع</p>
@@ -137,7 +137,7 @@ export function AdminExportPanel({ counts }: { counts: ExportDatasetCounts }) {
         </div>
       </section>
 
-      <section className="glass-panel-strong rounded-xl p-5">
+      <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="eyebrow">تصدير مخصص</p>

@@ -31,7 +31,7 @@ function CreateAnnouncementForm() {
   );
 
   return (
-    <form action={formAction} className="card-modern space-y-5 p-5">
+    <form action={formAction} className="card-modern space-y-5 p-4 sm:p-5">
       <FormFeedback state={state} />
       <div className="grid gap-4 lg:grid-cols-2">
         <label className="space-y-2 lg:col-span-2">

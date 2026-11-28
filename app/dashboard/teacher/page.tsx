@@ -25,9 +25,11 @@ function StatCard({
   hint: string;
 }) {
   return (
-    <article className="card-modern p-5">
+    <article className="card-modern min-w-0 p-4 sm:p-5">
       <p className="text-foreground/55 text-sm font-semibold">{label}</p>
-      <p className="heading-gradient mt-2 text-3xl font-black">{value}</p>
+      <p className="heading-gradient mt-2 text-2xl font-black break-words sm:text-3xl">
+        {value}
+      </p>
       <p className="text-foreground/55 mt-2 text-sm leading-6">{hint}</p>
     </article>
   );
@@ -39,7 +41,7 @@ export default async function TeacherDashboardPage() {
 
   if (!teacher) {
     return (
-      <div className="card-modern p-6">
+      <div className="card-modern p-4 sm:p-6">
         <h2 className="text-lg font-black">ملف المدرس غير مكتمل</h2>
         <p className="text-foreground/65 mt-3 leading-7">
           الحساب له صلاحية مدرس، لكن لا يوجد صف مرتبط به في جدول المدرسين. أنشئ
@@ -85,7 +87,7 @@ export default async function TeacherDashboardPage() {
         />
       </section>
 
-      <section className="glass-panel-strong rounded-xl p-5">
+      <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
         <h2 className="text-lg font-black">حالة المدرس</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <p className="chip">المادة: {teacher.subject}</p>
@@ -97,7 +99,7 @@ export default async function TeacherDashboardPage() {
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <div className="mb-4">
             <p className="eyebrow">المبيعات</p>
             <h2 className="text-lg font-black">الأرباح بمرور الوقت</h2>
@@ -105,7 +107,7 @@ export default async function TeacherDashboardPage() {
           <MiniBarChart data={details.salesByMonth} valueType="money" />
         </div>
 
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <div className="mb-4">
             <p className="eyebrow">الكورسات</p>
             <h2 className="text-lg font-black">الأكثر مبيعا</h2>
@@ -115,15 +117,15 @@ export default async function TeacherDashboardPage() {
               details.topCourses.map((course) => (
                 <div
                   key={course.id}
-                  className="flex items-center justify-between gap-3 rounded-xl bg-white/60 p-3"
+                  className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-xl bg-white/60 p-3"
                 >
-                  <div>
-                    <p className="font-black">{course.title}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-black break-words">{course.title}</p>
                     <p className="text-foreground/55 mt-1 text-sm">
                       {course.enrollments.toLocaleString("ar-EG")} اشتراك
                     </p>
                   </div>
-                  <p className="text-primary-700 font-black">
+                  <p className="text-primary-700 font-black break-words">
                     {formatPrice(course.revenue)}
                   </p>
                 </div>
@@ -140,7 +142,7 @@ export default async function TeacherDashboardPage() {
       <section className="grid gap-5 xl:grid-cols-3">
         <NotificationsPanel notifications={notifications} />
 
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <h2 className="text-lg font-black">أحدث الاشتراكات</h2>
           <div className="mt-4 space-y-3">
             {details.recentEnrollments.map((item) => (
@@ -160,15 +162,15 @@ export default async function TeacherDashboardPage() {
           </div>
         </div>
 
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <h2 className="text-lg font-black">الكوبونات الأكثر استخداما</h2>
           <div className="mt-4 space-y-3">
             {details.topCoupons.map((coupon) => (
               <div
                 key={coupon.id}
-                className="flex items-center justify-between gap-3 rounded-xl bg-white/60 p-3"
+                className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-xl bg-white/60 p-3"
               >
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="font-black" dir="ltr">
                     {coupon.code}
                   </p>
@@ -176,7 +178,7 @@ export default async function TeacherDashboardPage() {
                     {coupon.courseTitle}
                   </p>
                 </div>
-                <span className="chip">
+                <span className="chip max-w-full whitespace-normal">
                   {coupon.usedCount.toLocaleString("ar-EG")} استخدام
                 </span>
               </div>

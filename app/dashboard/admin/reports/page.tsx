@@ -14,9 +14,11 @@ export const metadata: Metadata = {
 
 function ReportRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border-primary-100 flex items-center justify-between gap-4 border-b py-4 last:border-b-0">
+    <div className="border-primary-100 flex flex-col items-start gap-1 border-b py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <span className="font-bold">{label}</span>
-      <span className="heading-gradient text-xl font-black">{value}</span>
+      <span className="heading-gradient max-w-full text-lg font-black break-words sm:text-xl">
+        {value}
+      </span>
     </div>
   );
 }
@@ -35,7 +37,7 @@ export default async function AdminReportsPage() {
         <h2 className="text-xl font-black">ملخص مالي للمنصة</h2>
       </div>
 
-      <section className="card-modern p-5">
+      <section className="card-modern p-4 sm:p-5">
         <ReportRow
           label="إجمالي المبيعات المكتملة"
           value={formatPrice(stats.totalSales)}

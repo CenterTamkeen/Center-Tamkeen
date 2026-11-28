@@ -27,7 +27,7 @@ export function TeacherCreateForm() {
     <form
       ref={formRef}
       action={formAction}
-      className="card-modern space-y-6 p-6 sm:p-7"
+      className="card-modern space-y-5 p-4 sm:space-y-6 sm:p-7"
       onSubmit={(event) => {
         if (isPending || submitLockedRef.current) {
           event.preventDefault();

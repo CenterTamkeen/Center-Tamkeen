@@ -39,7 +39,7 @@ export default async function EditCoursePage({ params }: EditCoursePageProps) {
   }
 
   return (
-    <div className="card-modern p-6">
+    <div className="card-modern p-4 sm:p-6">
       <p className="eyebrow">تعديل الكورس</p>
       <h2 className="mb-5 text-xl font-black">{course.title}</h2>
       <CourseForm course={course} subjectOptions={subjectOptions} />

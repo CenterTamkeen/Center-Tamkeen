@@ -630,7 +630,7 @@ function CreateLessonForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="card-modern space-y-4 p-5">
+    <form onSubmit={handleSubmit} className="card-modern space-y-4 p-4 sm:p-5">
       <input type="hidden" name="courseId" value={courseId} />
       <input type="hidden" name="bunnyVideoId" value="" />
       <FormFeedback state={state} />
@@ -1024,7 +1024,7 @@ function LessonFolderManager({
   );
 
   return (
-    <section className="card-modern space-y-4 p-5">
+    <section className="card-modern space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="eyebrow">تنظيم المحتوى</p>
@@ -1326,6 +1326,25 @@ export function LessonManager({
     });
   }
 
+  function getAdjacentLesson(index: number, direction: -1 | 1) {
+    const lesson = displayLessons[index];
+    if (!lesson) return null;
+
+    const siblings = displayLessons.filter(
+      (item) => item.folder_id === lesson.folder_id,
+    );
+    const siblingIndex = siblings.findIndex((item) => item.id === lesson.id);
+    return siblings[siblingIndex + direction] ?? null;
+  }
+
+  function moveLessonBy(index: number, direction: -1 | 1) {
+    const lesson = displayLessons[index];
+    const adjacentLesson = getAdjacentLesson(index, direction);
+    if (lesson && adjacentLesson) {
+      moveDraggedLesson(lesson.id, adjacentLesson.id);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <CreateLessonForm courseId={courseId} folders={folders} />
@@ -1440,11 +1459,11 @@ export function LessonManager({
                         lesson.id,
                       );
                     }}
-                    className="space-y-4 border-b p-4 last:border-b-0"
+                    className="min-w-0 space-y-4 border-b p-3 last:border-b-0 sm:p-4"
                     style={{ borderColor: "rgb(208 227 218 / 0.55)" }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(lesson.id)}
@@ -1476,11 +1495,31 @@ export function LessonManager({
                             ? "YouTube"
                             : "Bunny"}
                         </span>
-                        <p className="text-sm font-black">
+                        <p className="hidden text-sm font-black sm:block">
                           اسحب لإعادة الترتيب ثم اضغط حفظ الترتيب
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex items-center gap-1 sm:hidden">
+                          <button
+                            type="button"
+                            aria-label="تحريك الحصة لأعلى"
+                            disabled={!getAdjacentLesson(index, -1)}
+                            onClick={() => moveLessonBy(index, -1)}
+                            className="btn-secondary h-9 w-9 p-0 text-base disabled:opacity-40"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="تحريك الحصة لأسفل"
+                            disabled={!getAdjacentLesson(index, 1)}
+                            onClick={() => moveLessonBy(index, 1)}
+                            className="btn-secondary h-9 w-9 p-0 text-base disabled:opacity-40"
+                          >
+                            ↓
+                          </button>
+                        </div>
                         <form action={deleteLessonAction}>
                           <input
                             type="hidden"

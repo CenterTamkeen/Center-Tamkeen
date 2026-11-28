@@ -133,7 +133,7 @@ export default async function ProfilePage() {
           ) : null}
 
           <div
-            className="card-modern animate-fade-up p-6"
+            className="card-modern animate-fade-up p-4 sm:p-6"
             style={{ animationDelay: "0.1s" }}
           >
             <ProfileForm

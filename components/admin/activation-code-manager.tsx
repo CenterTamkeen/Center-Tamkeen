@@ -229,7 +229,7 @@ export function ActivationCodeManager({
 
   return (
     <div className="space-y-5">
-      <section className="glass-panel-strong rounded-xl p-5">
+      <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
         <div className="mb-4">
           <p className="eyebrow">توليد الأكواد</p>
           <h3 className="text-lg font-black">أكواد تفعيل كورس</h3>

@@ -110,8 +110,8 @@ export function AdminSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="glass-panel-strong rounded-xl p-3 lg:sticky lg:top-24">
-      <nav className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+    <aside className="glass-panel-strong rounded-xl p-2 sm:p-3 lg:sticky lg:top-24">
+      <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1">
         {links.map((link) => {
           const active =
             pathname === link.href ||
@@ -123,7 +123,7 @@ export function AdminSidebar() {
               key={link.href}
               href={link.href}
               className={cn(
-                "flex min-w-fit items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-black transition-all duration-300",
+                "flex min-w-0 items-center gap-2 rounded-xl px-2.5 py-3 text-xs leading-5 font-black transition-all duration-300 sm:px-3 sm:text-sm",
                 active
                   ? "bg-primary-500/12 text-primary-700 dark:bg-primary-400/12 dark:text-primary-700 shadow-[inset_0_0_0_1px_rgb(75_200_173/0.24)]"
                   : "text-foreground/70 hover:bg-primary-500/10 hover:text-primary-700 dark:hover:bg-primary-400/10",

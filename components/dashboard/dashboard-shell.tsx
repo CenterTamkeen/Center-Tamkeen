@@ -46,16 +46,21 @@ export async function DashboardShell({
           borderBottom: "1px solid rgb(var(--header-border-rgb) / 0.42)",
         }}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
-          <Link href="/" className="group flex min-w-0 items-center gap-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-4 lg:px-8">
+          <Link
+            href="/"
+            className="group flex min-w-0 items-center gap-2 sm:gap-3"
+          >
             <Image
               src="/Logo/tamkeen-transparent.png"
               alt="شعار تمكين"
               width={44}
               height={44}
-              className="h-10 w-10 shrink-0 object-contain transition-all duration-500 group-hover:scale-110 group-hover:rotate-3"
+              className="h-9 w-9 shrink-0 object-contain transition-all duration-500 group-hover:scale-110 group-hover:rotate-3 sm:h-10 sm:w-10"
             />
-            <span className="eyebrow text-xl whitespace-nowrap">تمكين</span>
+            <span className="eyebrow text-lg whitespace-nowrap sm:text-xl">
+              تمكين
+            </span>
           </Link>
 
           <div className="flex items-center gap-2">
@@ -71,10 +76,10 @@ export async function DashboardShell({
         </div>
       </header>
 
-      <section className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-6xl space-y-4 px-3 py-5 sm:space-y-6 sm:px-6 sm:py-8 lg:px-8">
         {/* Welcome banner */}
         <div
-          className="animate-fade-up relative overflow-hidden rounded-2xl p-6"
+          className="animate-fade-up relative overflow-hidden rounded-2xl p-4 sm:p-6"
           style={{
             background:
               "linear-gradient(135deg, rgb(22 138 117 / 0.06), rgb(245 197 24 / 0.04), rgb(22 138 117 / 0.03))",
@@ -92,7 +97,7 @@ export async function DashboardShell({
             }}
           />
           <p className="eyebrow relative">{eyebrow}</p>
-          <h1 className="heading-gradient relative mt-1 text-2xl font-bold sm:text-3xl">
+          <h1 className="heading-gradient relative mt-1 text-xl leading-8 font-bold break-words sm:text-3xl sm:leading-normal">
             {title}
           </h1>
         </div>

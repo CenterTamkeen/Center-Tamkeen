@@ -40,7 +40,7 @@ export function NotificationComposer({
 
   return (
     <div className="space-y-5">
-      <form action={formAction} className="card-modern space-y-5 p-5">
+      <form action={formAction} className="card-modern space-y-5 p-4 sm:p-5">
         <FormFeedback state={state} />
 
         <div className="grid gap-4 lg:grid-cols-2">

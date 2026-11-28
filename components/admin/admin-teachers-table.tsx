@@ -81,10 +81,13 @@ export function AdminTeachersTable({ teachers }: { teachers: AdminTeacher[] }) {
                     <h3 className="font-black">
                       {teacher.profile?.full_name ?? "مدرس بدون اسم"}
                     </h3>
-                    <p className="text-foreground/55 mt-1 text-sm">
+                    <p
+                      className="text-foreground/55 mt-1 text-sm break-all"
+                      dir="ltr"
+                    >
                       {teacher.profile?.email ?? "إيميل غير متاح"}
                     </p>
-                    <p className="text-foreground/45 mt-1 text-xs">
+                    <p className="text-foreground/45 mt-1 text-xs break-words">
                       {teacher.subject} · {teacher.slug}
                     </p>
                   </div>

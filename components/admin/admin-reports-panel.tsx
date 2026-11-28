@@ -64,7 +64,7 @@ export function AdminReportsPanel({
 
   return (
     <div className="space-y-5">
-      <section className="glass-panel-strong rounded-xl p-5">
+      <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="eyebrow">المبيعات بالتاريخ</p>
@@ -111,7 +111,7 @@ export function AdminReportsPanel({
       </section>
 
       <section className="grid gap-5 xl:grid-cols-3">
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <h3 className="text-lg font-black">أرباح كل مدرس</h3>
           <div className="mt-4 space-y-3">
             {teacherEarnings.map((teacher) => (
@@ -119,9 +119,11 @@ export function AdminReportsPanel({
                 key={teacher.teacherId}
                 className="rounded-xl bg-white/60 p-3"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-black">{teacher.teacherName}</p>
-                  <p className="text-primary-700 font-black">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 flex-1 font-black break-words">
+                    {teacher.teacherName}
+                  </p>
+                  <p className="text-primary-700 font-black break-words">
                     {formatPrice(teacher.total)}
                   </p>
                 </div>
@@ -133,7 +135,7 @@ export function AdminReportsPanel({
           </div>
         </div>
 
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <h3 className="text-lg font-black">أكثر الكورسات مبيعا</h3>
           <div className="mt-4 space-y-3">
             {details.topCourses.map((course) => (
@@ -151,13 +153,13 @@ export function AdminReportsPanel({
           </div>
         </div>
 
-        <div className="glass-panel-strong rounded-xl p-5">
+        <div className="glass-panel-strong min-w-0 rounded-xl p-4 sm:p-5">
           <h3 className="text-lg font-black">الكوبونات المستخدمة</h3>
           <div className="mt-4 space-y-3">
             {details.coupons.map((coupon) => (
               <div
                 key={coupon.id}
-                className="flex items-center justify-between gap-3 rounded-xl bg-white/60 p-3"
+                className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-white/60 p-3"
               >
                 <div>
                   <p className="font-black" dir="ltr">
@@ -167,7 +169,7 @@ export function AdminReportsPanel({
                     {coupon.discountValue} {coupon.discountType}
                   </p>
                 </div>
-                <span className="chip">
+                <span className="chip max-w-full whitespace-normal">
                   {coupon.usedCount.toLocaleString("ar-EG")} استخدام
                 </span>
               </div>

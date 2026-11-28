@@ -99,7 +99,7 @@ export function TeacherStudentsTable({
                   <h3 className="font-black">
                     {student.profile?.full_name ?? "طالب بدون اسم"}
                   </h3>
-                  <p className="text-foreground/55 mt-1 text-sm leading-6">
+                  <p className="text-foreground/55 mt-1 text-sm leading-6 break-words">
                     {student.student_phone} · {student.school_name}
                   </p>
                 </div>
