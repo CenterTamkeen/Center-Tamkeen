@@ -198,12 +198,13 @@ export async function getVerifiedRawAttachment(input: {
   const resource = await client.api.resource(input.publicId, {
     resource_type: "raw",
   });
+  const extension = assetName.split(".").pop()?.toLowerCase() ?? "";
 
   if (
     resource.resource_type !== "raw" ||
     resource.bytes <= 0 ||
     resource.bytes > MAX_LESSON_ATTACHMENT_SIZE ||
-    !rawAttachmentExtensions.has(String(resource.format).toLowerCase())
+    !rawAttachmentExtensions.has(extension)
   ) {
     await client.uploader.destroy(input.publicId, {
       invalidate: true,
@@ -214,8 +215,7 @@ export async function getVerifiedRawAttachment(input: {
 
   return {
     fileSize: resource.bytes as number,
-    fileType:
-      mimeTypesByExtension[String(resource.format).toLowerCase()] ?? null,
+    fileType: mimeTypesByExtension[extension] ?? null,
     secureUrl: resource.secure_url as string,
   };
 }
