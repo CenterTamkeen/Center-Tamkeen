@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { gradeLabels, sectionLabels } from "@/lib/validations/auth";
+import { MAX_LESSON_ATTACHMENT_SIZE } from "@/lib/teacher/attachment-constants";
 
 const gradeValues = Object.keys(gradeLabels) as [string, ...string[]];
 const sectionValues = Object.keys(sectionLabels) as [string, ...string[]];
@@ -38,9 +39,13 @@ const videoSchema = z
 const attachmentSchema = z
   .instanceof(File)
   .optional()
-  .refine((file) => !file || file.size === 0 || file.size <= 20 * 1024 * 1024, {
-    message: "المرفق يجب ألا يتجاوز 20MB.",
-  })
+  .refine(
+    (file) =>
+      !file || file.size === 0 || file.size <= MAX_LESSON_ATTACHMENT_SIZE,
+    {
+      message: "المرفق يجب ألا يتجاوز 100MB.",
+    },
+  )
   .refine(
     (file) =>
       !file ||

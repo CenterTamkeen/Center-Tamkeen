@@ -1,11 +1,35 @@
 "use server";
 
 import { v2 as cloudinary, type UploadApiOptions } from "cloudinary";
+import { MAX_LESSON_ATTACHMENT_SIZE } from "@/lib/teacher/attachment-constants";
 
 type CloudinaryUploadOptions = {
   folder: string;
   publicId?: string;
   overwrite?: boolean;
+};
+
+const rawAttachmentExtensions = new Set([
+  "pdf",
+  "jpg",
+  "jpeg",
+  "png",
+  "webp",
+  "doc",
+  "docx",
+  "ppt",
+  "pptx",
+]);
+const mimeTypesByExtension: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
 let isConfigured = false;
@@ -116,6 +140,106 @@ export async function uploadRawFile(
       stream.end(buffer);
     },
   );
+}
+
+export async function createRawAttachmentUploadCredentials(input: {
+  teacherId: string;
+  courseId: string;
+  fileName: string;
+}) {
+  const extension = input.fileName.split(".").pop()?.toLowerCase() ?? "";
+
+  if (!rawAttachmentExtensions.has(extension)) {
+    throw new Error("Unsupported lesson attachment type.");
+  }
+
+  const client = getCloudinary();
+  const cloudName = getRequiredEnv("CLOUDINARY_CLOUD_NAME");
+  const apiKey = getRequiredEnv("CLOUDINARY_API_KEY");
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = `tamkeen/teachers/${input.teacherId}/courses/${input.courseId}/attachments`;
+  const publicId = `${folder}/attachment-${crypto.randomUUID()}.${extension}`;
+  const paramsToSign = { overwrite: false, public_id: publicId, timestamp };
+  const signature = client.utils.api_sign_request(
+    paramsToSign,
+    getRequiredEnv("CLOUDINARY_API_SECRET"),
+  );
+
+  return { apiKey, cloudName, publicId, signature, timestamp };
+}
+
+export async function getVerifiedRawAttachment(input: {
+  teacherId: string;
+  courseId: string;
+  publicId: string;
+  version: string;
+  signature: string;
+}) {
+  const client = getCloudinary();
+  const folder = `tamkeen/teachers/${input.teacherId}/courses/${input.courseId}/attachments`;
+  const assetName = input.publicId.slice(folder.length + 1);
+
+  if (
+    !input.publicId.startsWith(`${folder}/`) ||
+    !/^attachment-[0-9a-f-]{36}\.(pdf|jpe?g|png|webp|docx?|pptx?)$/i.test(
+      assetName,
+    ) ||
+    !/^\d+$/.test(input.version) ||
+    !isValidRawUploadResponseSignature(
+      client,
+      input.publicId,
+      input.version,
+      input.signature,
+    )
+  ) {
+    throw new Error("Invalid Cloudinary attachment upload receipt.");
+  }
+
+  const resource = await client.api.resource(input.publicId, {
+    resource_type: "raw",
+  });
+
+  if (
+    resource.resource_type !== "raw" ||
+    resource.bytes <= 0 ||
+    resource.bytes > MAX_LESSON_ATTACHMENT_SIZE ||
+    !rawAttachmentExtensions.has(String(resource.format).toLowerCase())
+  ) {
+    await client.uploader.destroy(input.publicId, {
+      invalidate: true,
+      resource_type: "raw",
+    });
+    throw new Error("Uploaded attachment failed validation.");
+  }
+
+  return {
+    fileSize: resource.bytes as number,
+    fileType:
+      mimeTypesByExtension[String(resource.format).toLowerCase()] ?? null,
+    secureUrl: resource.secure_url as string,
+  };
+}
+
+function isValidRawUploadResponseSignature(
+  client: typeof cloudinary,
+  publicId: string,
+  version: string,
+  signature: string,
+) {
+  const apiSignRequest = client.utils.api_sign_request as unknown as (
+    params: Record<string, string>,
+    apiSecret: string,
+    algorithm: null,
+    signatureVersion: number,
+  ) => string;
+  const expected = apiSignRequest(
+    { public_id: publicId, version },
+    getRequiredEnv("CLOUDINARY_API_SECRET"),
+    null,
+    1,
+  );
+
+  return expected === signature;
 }
 
 export async function deleteRawFileByUrl(url?: string | null) {

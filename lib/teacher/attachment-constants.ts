@@ -1,0 +1,1 @@
+export const MAX_LESSON_ATTACHMENT_SIZE = 100 * 1024 * 1024;

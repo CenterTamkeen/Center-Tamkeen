@@ -8,8 +8,8 @@ import { deleteBunnyStreamVideo } from "@/lib/bunny-stream";
 import { deleteCourseAndRelatedData } from "@/lib/course-cleanup";
 import {
   deleteRawFileByUrl,
+  getVerifiedRawAttachment,
   uploadImage,
-  uploadRawFile,
 } from "@/lib/cloudinary";
 import { requireRole } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -241,39 +241,38 @@ async function uploadThumbnail(teacherId: string, file?: File) {
   return result.secureUrl;
 }
 
-async function uploadLessonAttachment(
+async function getLessonAttachmentUpload(
   teacherId: string,
   courseId: string,
-  file?: File,
+  formData: FormData,
 ) {
-  if (!file) {
+  const publicId = getOptionalString(formData, "attachmentPublicId");
+  const version = getOptionalString(formData, "attachmentVersion");
+  const signature = getOptionalString(formData, "attachmentSignature");
+  const fields = [publicId, version, signature];
+
+  if (fields.every((field) => !field)) {
     return null;
   }
 
-  const mimeExtensions: Record<string, string> = {
-    "application/pdf": "pdf",
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "application/msword": "doc",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-      "docx",
-    "application/vnd.ms-powerpoint": "ppt",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation":
-      "pptx",
-  };
-  const extension = mimeExtensions[file.type];
-
-  if (!extension) {
-    throw new Error("Unsupported lesson attachment type.");
+  if (!publicId || !version || !signature) {
+    throw new Error("Incomplete Cloudinary attachment upload receipt.");
   }
 
-  const result = await uploadRawFile(file, {
-    folder: `tamkeen/teachers/${teacherId}/courses/${courseId}/attachments`,
-    publicId: `attachment-${crypto.randomUUID()}.${extension}`,
+  const result = await getVerifiedRawAttachment({
+    teacherId,
+    courseId,
+    publicId,
+    version,
+    signature,
   });
 
-  return result.secureUrl;
+  return {
+    ...result,
+    fileName:
+      getOptionalString(formData, "attachmentFileName")?.slice(0, 255) ??
+      "مرفق الحصة",
+  };
 }
 
 function getQuizQuestions(formData: FormData) {
@@ -861,6 +860,19 @@ export async function createLessonAction(
     return failure("الكورس غير موجود أو ليس من كورساتك.");
   }
 
+  let attachmentUpload: Awaited<ReturnType<typeof getLessonAttachmentUpload>>;
+
+  try {
+    attachmentUpload = await getLessonAttachmentUpload(
+      teacher.id,
+      courseId,
+      formData,
+    );
+  } catch (error) {
+    console.error("Failed to verify direct lesson attachment upload.", error);
+    return failure("تعذر التحقق من المرفق المرفوع. حاول رفعه مرة أخرى.");
+  }
+
   const parsed = lessonSchema.safeParse({
     courseId,
     title: getString(formData, "title"),
@@ -876,12 +888,24 @@ export async function createLessonAction(
   });
 
   if (!parsed.success) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch((error) =>
+        console.error("Failed to clean up invalid lesson attachment.", error),
+      );
+    }
+
     return failure("راجع بيانات الحصة.", fieldErrors(parsed.error), values);
   }
 
   if (
     !(await assertCourseFolder(courseId, parsed.data.folderId || undefined))
   ) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch((error) =>
+        console.error("Failed to clean up invalid lesson attachment.", error),
+      );
+    }
+
     return failure("الفولدر غير تابع للكورس الحالي.", {
       folderId: ["اختار فولدر من نفس الكورس."],
     });
@@ -893,25 +917,16 @@ export async function createLessonAction(
   });
 
   if (!videoSource.ok) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch((error) =>
+        console.error("Failed to clean up invalid lesson attachment.", error),
+      );
+    }
+
     return failure("راجع مصدر فيديو الحصة.", videoSource.fieldErrors, values);
   }
 
   const supabase = await createClient();
-  let attachmentUrl: string | null = null;
-
-  try {
-    attachmentUrl = await uploadLessonAttachment(
-      teacher.id,
-      courseId,
-      parsed.data.attachmentFile,
-    );
-  } catch {
-    return failure(
-      "تعذر رفع مرفق الحصة.",
-      { attachmentFile: ["تعذر رفع المرفق."] },
-      values,
-    );
-  }
 
   const { data: lesson, error } = await supabase
     .from("lessons")
@@ -935,12 +950,13 @@ export async function createLessonAction(
 
   if (error) {
     if (error.code === "23505") {
-      if (attachmentUrl) {
-        await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
-          console.error(
-            "Failed to clean up unattached lesson file.",
-            cleanupError,
-          ),
+      if (attachmentUpload) {
+        await deleteRawFileByUrl(attachmentUpload.secureUrl).catch(
+          (cleanupError) =>
+            console.error(
+              "Failed to clean up unattached lesson file.",
+              cleanupError,
+            ),
         );
       }
 
@@ -954,39 +970,38 @@ export async function createLessonAction(
       );
     }
 
-    if (attachmentUrl) {
-      await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
-        console.error(
-          "Failed to clean up unattached lesson file.",
-          cleanupError,
-        ),
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch(
+        (cleanupError) =>
+          console.error(
+            "Failed to clean up unattached lesson file.",
+            cleanupError,
+          ),
       );
     }
 
     return failure("تعذر إضافة الحصة.", undefined, values);
   }
 
-  if (lesson && attachmentUrl) {
+  if (lesson && attachmentUpload) {
     const { error: attachmentError } = await supabase
       .from("lesson_attachments")
       .insert({
         lesson_id: lesson.id,
-        title:
-          parsed.data.attachmentTitle ||
-          parsed.data.attachmentFile?.name ||
-          "مرفق الحصة",
-        file_url: attachmentUrl,
-        file_type: parsed.data.attachmentFile?.type || null,
-        file_size: parsed.data.attachmentFile?.size ?? null,
+        title: parsed.data.attachmentTitle || attachmentUpload.fileName,
+        file_url: attachmentUpload.secureUrl,
+        file_type: attachmentUpload.fileType,
+        file_size: attachmentUpload.fileSize,
       });
 
     if (attachmentError) {
       await supabase.from("lessons").delete().eq("id", lesson.id);
-      await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
-        console.error(
-          "Failed to clean up unattached lesson file.",
-          cleanupError,
-        ),
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch(
+        (cleanupError) =>
+          console.error(
+            "Failed to clean up unattached lesson file.",
+            cleanupError,
+          ),
       );
       return failure(
         "تم رفع الملف لكن تعذر ربطه بالحصة. حاول مرة أخرى.",
@@ -1032,6 +1047,19 @@ export async function updateLessonAction(
     return failure("الكورس غير موجود أو ليس من كورساتك.");
   }
 
+  let attachmentUpload: Awaited<ReturnType<typeof getLessonAttachmentUpload>>;
+
+  try {
+    attachmentUpload = await getLessonAttachmentUpload(
+      teacher.id,
+      courseId,
+      formData,
+    );
+  } catch (error) {
+    console.error("Failed to verify direct lesson attachment upload.", error);
+    return failure("تعذر التحقق من المرفق المرفوع. حاول رفعه مرة أخرى.");
+  }
+
   const parsed = lessonUpdateSchema.safeParse({
     lessonId: getString(formData, "lessonId"),
     courseId,
@@ -1048,12 +1076,24 @@ export async function updateLessonAction(
   });
 
   if (!parsed.success) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch((error) =>
+        console.error("Failed to clean up invalid lesson attachment.", error),
+      );
+    }
+
     return failure("راجع بيانات الحصة.", fieldErrors(parsed.error), values);
   }
 
   if (
     !(await assertCourseFolder(courseId, parsed.data.folderId || undefined))
   ) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch((error) =>
+        console.error("Failed to clean up invalid lesson attachment.", error),
+      );
+    }
+
     return failure("الفولدر غير تابع للكورس الحالي.", {
       folderId: ["اختار فولدر من نفس الكورس."],
     });
@@ -1065,6 +1105,12 @@ export async function updateLessonAction(
   });
 
   if (!videoSource.ok) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch((error) =>
+        console.error("Failed to clean up invalid lesson attachment.", error),
+      );
+    }
+
     return failure("راجع مصدر فيديو الحصة.", videoSource.fieldErrors, values);
   }
 
@@ -1075,22 +1121,6 @@ export async function updateLessonAction(
     .eq("id", parsed.data.lessonId)
     .eq("course_id", courseId)
     .maybeSingle();
-  let attachmentUrl: string | null = null;
-
-  try {
-    attachmentUrl = await uploadLessonAttachment(
-      teacher.id,
-      courseId,
-      parsed.data.attachmentFile,
-    );
-  } catch {
-    return failure(
-      "تعذر رفع مرفق الحصة.",
-      { attachmentFile: ["تعذر رفع المرفق."] },
-      values,
-    );
-  }
-
   const { error } = await supabase
     .from("lessons")
     .update({
@@ -1110,6 +1140,16 @@ export async function updateLessonAction(
     .eq("course_id", courseId);
 
   if (error) {
+    if (attachmentUpload) {
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch(
+        (cleanupError) =>
+          console.error(
+            "Failed to clean up unattached lesson file.",
+            cleanupError,
+          ),
+      );
+    }
+
     if (error.code === "23505") {
       return failure(
         "الفيديو ده مضاف بالفعل داخل الكورس.",
@@ -1136,26 +1176,24 @@ export async function updateLessonAction(
     await deleteBunnyVideos(unusedVideoIds);
   }
 
-  if (attachmentUrl) {
+  if (attachmentUpload) {
     const { error: attachmentError } = await supabase
       .from("lesson_attachments")
       .insert({
         lesson_id: parsed.data.lessonId,
-        title:
-          parsed.data.attachmentTitle ||
-          parsed.data.attachmentFile?.name ||
-          "مرفق الحصة",
-        file_url: attachmentUrl,
-        file_type: parsed.data.attachmentFile?.type || null,
-        file_size: parsed.data.attachmentFile?.size ?? null,
+        title: parsed.data.attachmentTitle || attachmentUpload.fileName,
+        file_url: attachmentUpload.secureUrl,
+        file_type: attachmentUpload.fileType,
+        file_size: attachmentUpload.fileSize,
       });
 
     if (attachmentError) {
-      await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
-        console.error(
-          "Failed to clean up unattached lesson file.",
-          cleanupError,
-        ),
+      await deleteRawFileByUrl(attachmentUpload.secureUrl).catch(
+        (cleanupError) =>
+          console.error(
+            "Failed to clean up unattached lesson file.",
+            cleanupError,
+          ),
       );
       return failure(
         "تم حفظ بيانات الحصة، لكن تعذر إضافة المرفق. حاول مرة أخرى.",

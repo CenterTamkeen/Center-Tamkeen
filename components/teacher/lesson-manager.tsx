@@ -19,6 +19,7 @@ import {
   updateLessonAction,
 } from "@/lib/teacher/actions";
 import type { TeacherLesson, TeacherLessonFolder } from "@/lib/teacher/data";
+import { MAX_LESSON_ATTACHMENT_SIZE } from "@/lib/teacher/attachment-constants";
 
 import { ErrorText, FormFeedback } from "./form-feedback";
 
@@ -97,7 +98,7 @@ function AttachmentFileInput({
         </div>
       ) : (
         <p className="text-foreground/50 text-xs font-semibold">
-          PDF أو صورة أو Word أو PowerPoint · الحد الأقصى 20 ميجابايت
+          PDF أو صورة أو Word أو PowerPoint · الحد الأقصى 100 ميجابايت
         </p>
       )}
     </div>
@@ -293,6 +294,20 @@ type TusCredentials = {
   signature: string;
 };
 
+type CloudinaryUploadCredentials = {
+  apiKey: string;
+  cloudName: string;
+  publicId: string;
+  signature: string;
+  timestamp: number;
+};
+
+type CloudinaryUploadResult = {
+  public_id: string;
+  version: number;
+  signature: string;
+};
+
 const BUNNY_UPLOAD_CHUNK_SIZE = 50 * 1024 * 1024;
 
 function getSelectedFile(formData: FormData, key: string) {
@@ -375,6 +390,123 @@ async function uploadVideoDirectlyToBunny({
   return credentials.videoId;
 }
 
+async function uploadAttachmentDirectlyToCloudinary({
+  courseId,
+  file,
+  onProgress,
+}: {
+  courseId: string;
+  file: File;
+  onProgress: (progress: number) => void;
+}) {
+  const credentialsResponse = await fetch("/api/cloudinary/attachment-upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      courseId,
+      fileName: file.name,
+      fileSize: file.size,
+    }),
+  });
+  const credentialsBody = (await credentialsResponse.json()) as
+    | CloudinaryUploadCredentials
+    | { error?: string };
+
+  if (!credentialsResponse.ok || !("publicId" in credentialsBody)) {
+    throw new Error(
+      "error" in credentialsBody
+        ? credentialsBody.error
+        : "تعذر تجهيز رفع المرفق.",
+    );
+  }
+
+  const credentials = credentialsBody;
+  const formData = new FormData();
+  formData.set("file", file);
+  formData.set("api_key", credentials.apiKey);
+  formData.set("timestamp", String(credentials.timestamp));
+  formData.set("public_id", credentials.publicId);
+  formData.set("overwrite", "false");
+  formData.set("signature", credentials.signature);
+
+  return new Promise<CloudinaryUploadResult>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open(
+      "POST",
+      `https://api.cloudinary.com/v1_1/${credentials.cloudName}/raw/upload`,
+    );
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    request.onerror = () =>
+      reject(new Error("تعذر الاتصال بخدمة رفع الملفات."));
+    request.onload = () => {
+      let result: CloudinaryUploadResult | { error?: { message?: string } };
+
+      try {
+        result = JSON.parse(request.responseText) as typeof result;
+      } catch {
+        reject(new Error("استجابة رفع المرفق غير مفهومة."));
+        return;
+      }
+
+      if (
+        request.status < 200 ||
+        request.status >= 300 ||
+        !("public_id" in result)
+      ) {
+        reject(
+          new Error(
+            "error" in result && result.error?.message
+              ? result.error.message
+              : "تعذر رفع المرفق. حاول مرة أخرى.",
+          ),
+        );
+        return;
+      }
+
+      if (result.public_id !== credentials.publicId) {
+        reject(new Error("تعذر التحقق من الملف المرفوع."));
+        return;
+      }
+
+      resolve(result);
+    };
+    request.send(formData);
+  });
+}
+
+async function prepareAttachmentUpload(
+  formData: FormData,
+  courseId: string,
+  onProgress: (progress: number) => void,
+) {
+  const file = getSelectedFile(formData, "attachmentFile");
+
+  if (!file) {
+    return;
+  }
+
+  if (file.size > MAX_LESSON_ATTACHMENT_SIZE) {
+    throw new Error("المرفق يجب ألا يتجاوز 100 ميجابايت.");
+  }
+
+  onProgress(0);
+  const uploaded = await uploadAttachmentDirectlyToCloudinary({
+    courseId,
+    file,
+    onProgress,
+  });
+
+  formData.set("attachmentPublicId", uploaded.public_id);
+  formData.set("attachmentVersion", String(uploaded.version));
+  formData.set("attachmentSignature", uploaded.signature);
+  formData.set("attachmentFileName", file.name);
+  formData.delete("attachmentFile");
+}
+
 async function waitForBunnyUploadedBytes(videoId: string) {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const response = await fetch(
@@ -395,6 +527,32 @@ async function waitForBunnyUploadedBytes(videoId: string) {
   return false;
 }
 
+function AttachmentUploadProgress({ progress }: { progress: number }) {
+  return (
+    <div className="space-y-1" role="status" aria-live="polite">
+      <p className="text-primary-700 text-sm font-bold">
+        جاري رفع المرفق إلى التخزين: {progress.toLocaleString("ar-EG")}%
+      </p>
+      <div
+        className="bg-primary-100 h-2 overflow-hidden rounded-full"
+        role="progressbar"
+        aria-label="تقدم رفع المرفق"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress}
+      >
+        <div
+          className="bg-primary-600 h-full rounded-full transition-[width]"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+      <p className="text-foreground/50 text-xs">
+        يرفع الملف مباشرةً إلى التخزين، لذلك الملفات الكبيرة لا تمر عبر الموقع.
+      </p>
+    </div>
+  );
+}
+
 function CreateLessonForm({
   courseId,
   folders,
@@ -407,6 +565,9 @@ function CreateLessonForm({
     initialActionState,
   );
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [attachmentProgress, setAttachmentProgress] = useState<number | null>(
+    null,
+  );
   const [uploadError, setUploadError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -447,8 +608,22 @@ function CreateLessonForm({
       return;
     }
 
+    try {
+      await prepareAttachmentUpload(formData, courseId, setAttachmentProgress);
+    } catch (error) {
+      setAttachmentProgress(null);
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : "تعذر رفع المرفق. حاول مرة أخرى.",
+      );
+      setUploadProgress(null);
+      return;
+    }
+
     formData.delete("videoFile");
     setUploadProgress(null);
+    setAttachmentProgress(null);
     startTransition(() => {
       formAction(formData);
     });
@@ -464,6 +639,9 @@ function CreateLessonForm({
         <p className="text-primary-700 text-sm font-bold">
           جاري رفع الفيديو: {uploadProgress.toLocaleString("ar-EG")}%
         </p>
+      ) : null}
+      {attachmentProgress !== null ? (
+        <AttachmentUploadProgress progress={attachmentProgress} />
       ) : null}
       {isPending ? (
         <p
@@ -580,14 +758,18 @@ function CreateLessonForm({
       </label>
       <button
         type="submit"
-        disabled={isPending || uploadProgress !== null}
+        disabled={
+          isPending || uploadProgress !== null || attachmentProgress !== null
+        }
         className="btn-primary"
       >
-        {uploadProgress !== null
-          ? `جاري رفع الفيديو ${uploadProgress.toLocaleString("ar-EG")}%`
-          : isPending
-            ? "جاري الإضافة..."
-            : "إضافة حصة"}
+        {attachmentProgress !== null
+          ? `جاري رفع المرفق ${attachmentProgress.toLocaleString("ar-EG")}%`
+          : uploadProgress !== null
+            ? `جاري رفع الفيديو ${uploadProgress.toLocaleString("ar-EG")}%`
+            : isPending
+              ? "جاري الإضافة..."
+              : "إضافة حصة"}
       </button>
     </form>
   );
@@ -607,6 +789,9 @@ function LessonEditForm({
     initialActionState,
   );
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [attachmentProgress, setAttachmentProgress] = useState<number | null>(
+    null,
+  );
   const [uploadError, setUploadError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -640,8 +825,22 @@ function LessonEditForm({
       }
     }
 
+    try {
+      await prepareAttachmentUpload(formData, courseId, setAttachmentProgress);
+    } catch (error) {
+      setAttachmentProgress(null);
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : "تعذر رفع المرفق. حاول مرة أخرى.",
+      );
+      setUploadProgress(null);
+      return;
+    }
+
     formData.delete("videoFile");
     setUploadProgress(null);
+    setAttachmentProgress(null);
     startTransition(() => {
       formAction(formData);
     });
@@ -734,7 +933,9 @@ function LessonEditForm({
         </label>
         <button
           type="submit"
-          disabled={isPending || uploadProgress !== null}
+          disabled={
+            isPending || uploadProgress !== null || attachmentProgress !== null
+          }
           className="btn-secondary px-3 py-2 text-xs"
         >
           حفظ
@@ -748,6 +949,9 @@ function LessonEditForm({
           <p className="text-primary-700 mb-2 text-sm font-bold">
             جاري رفع الفيديو: {uploadProgress.toLocaleString("ar-EG")}%
           </p>
+        ) : null}
+        {attachmentProgress !== null ? (
+          <AttachmentUploadProgress progress={attachmentProgress} />
         ) : null}
         {isPending ? (
           <p
