@@ -40,6 +40,156 @@ function formatFileSize(bytes: number | null) {
   })} MB`;
 }
 
+function AttachmentFileInput({
+  name,
+  title,
+  compact = false,
+}: {
+  name: string;
+  title: string;
+  compact?: boolean;
+}) {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [inputKey, setInputKey] = useState(0);
+
+  return (
+    <div className="space-y-2">
+      <label className="block space-y-2">
+        <span
+          className={`text-foreground/80 font-semibold ${compact ? "text-xs" : "text-sm"}`}
+        >
+          {title}
+        </span>
+        <input
+          key={inputKey}
+          name={name}
+          type="file"
+          accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          className={`field bg-background/60 py-2.5 ${compact ? "text-xs" : ""}`}
+          onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+          aria-label={title}
+        />
+      </label>
+      {selectedFile ? (
+        <div className="border-primary-200 bg-primary-50/55 flex min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2">
+          <div className="min-w-0">
+            <p
+              className="text-foreground truncate text-xs font-black"
+              dir="auto"
+            >
+              {selectedFile.name}
+            </p>
+            <p className="text-foreground/55 mt-0.5 text-[11px] font-semibold">
+              {formatFileSize(selectedFile.size)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedFile(null);
+              setInputKey((key) => key + 1);
+            }}
+            className="text-danger shrink-0 rounded-lg px-2 py-1 text-xs font-black hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+            aria-label={`إزالة الملف المختار ${selectedFile.name}`}
+          >
+            إزالة
+          </button>
+        </div>
+      ) : (
+        <p className="text-foreground/50 text-xs font-semibold">
+          PDF أو صورة أو Word أو PowerPoint · الحد الأقصى 20 ميجابايت
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LessonAttachments({
+  attachments,
+  courseId,
+}: {
+  attachments: TeacherLesson["lesson_attachments"];
+  courseId: string;
+}) {
+  if (attachments.length === 0) {
+    return null;
+  }
+
+  return (
+    <section
+      className="border-primary-200 bg-primary-50/25 space-y-2 rounded-xl border border-dashed p-3"
+      aria-label="مرفقات الحصة"
+    >
+      <p className="text-foreground/65 text-xs font-black">
+        المرفقات ({attachments.length.toLocaleString("ar-EG")})
+      </p>
+      {attachments.map((attachment) => (
+        <DeleteLessonAttachmentForm
+          key={attachment.id}
+          attachment={attachment}
+          courseId={courseId}
+        />
+      ))}
+    </section>
+  );
+}
+
+function DeleteLessonAttachmentForm({
+  attachment,
+  courseId,
+}: {
+  attachment: TeacherLesson["lesson_attachments"][number];
+  courseId: string;
+}) {
+  const [state, action, isPending] = useActionState(
+    deleteLessonAttachmentAction,
+    initialActionState,
+  );
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/75 px-3 py-2">
+      <a
+        href={attachment.file_url}
+        target="_blank"
+        rel="noreferrer"
+        className="text-primary-700 min-w-0 flex-1 truncate text-xs font-bold hover:underline"
+        dir="auto"
+      >
+        {attachment.title}
+        {attachment.file_size
+          ? ` · ${formatFileSize(attachment.file_size)}`
+          : ""}
+      </a>
+      <form
+        action={action}
+        onSubmit={(event) => {
+          if (!window.confirm(`حذف المرفق «${attachment.title}»؟`)) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <input type="hidden" name="courseId" value={courseId} />
+        <input type="hidden" name="attachmentId" value={attachment.id} />
+        <button
+          type="submit"
+          disabled={isPending}
+          className="btn-secondary px-2.5 py-1.5 text-xs text-red-700 disabled:opacity-50"
+        >
+          {isPending ? "جاري الحذف..." : "حذف"}
+        </button>
+      </form>
+      {state.message ? (
+        <p
+          className={`w-full text-xs font-semibold ${state.status === "error" ? "text-danger" : "text-primary-700"}`}
+          role="status"
+        >
+          {state.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function getQuizOptions(value: unknown) {
   return Array.isArray(value)
     ? value.map((option) => String(option)).slice(0, 4)
@@ -315,6 +465,15 @@ function CreateLessonForm({
           جاري رفع الفيديو: {uploadProgress.toLocaleString("ar-EG")}%
         </p>
       ) : null}
+      {isPending ? (
+        <p
+          className="text-primary-700 text-sm font-bold"
+          role="status"
+          aria-live="polite"
+        >
+          جاري حفظ الحصة ورفع المرفق...
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2 sm:col-span-2">
           <span className="text-foreground/80 text-sm font-semibold">
@@ -388,18 +547,13 @@ function CreateLessonForm({
           />
           <ErrorText message={state.fieldErrors?.attachmentTitle?.[0]} />
         </label>
-        <label className="space-y-2">
-          <span className="text-foreground/80 text-sm font-semibold">
-            مرفق الحصة (اختياري)
-          </span>
-          <input
+        <div>
+          <AttachmentFileInput
             name="attachmentFile"
-            type="file"
-            accept=".pdf,.doc,.docx,.ppt,.pptx,image/*,application/pdf"
-            className="field bg-background/60 py-2.5"
+            title="مرفق الحصة (اختياري)"
           />
           <ErrorText message={state.fieldErrors?.attachmentFile?.[0]} />
-        </label>
+        </div>
         <label className="space-y-2">
           <span className="text-foreground/80 text-sm font-semibold">
             المدة بالدقائق
@@ -561,13 +715,13 @@ function LessonEditForm({
         className="field bg-background/60 py-2.5 text-xs lg:col-span-2"
         placeholder="عنوان مرفق اختياري"
       />
-      <input
-        name="attachmentFile"
-        type="file"
-        accept=".pdf,.doc,.docx,.ppt,.pptx,image/*,application/pdf"
-        className="field bg-background/60 py-2.5 text-xs lg:col-span-2"
-        aria-label="مرفق الحصة"
-      />
+      <div className="lg:col-span-2">
+        <AttachmentFileInput
+          name="attachmentFile"
+          title="إضافة مرفق جديد"
+          compact
+        />
+      </div>
       <div className="flex items-center gap-2">
         <label className="flex items-center gap-2 text-xs font-bold">
           <input
@@ -593,6 +747,15 @@ function LessonEditForm({
         {uploadProgress !== null ? (
           <p className="text-primary-700 mb-2 text-sm font-bold">
             جاري رفع الفيديو: {uploadProgress.toLocaleString("ar-EG")}%
+          </p>
+        ) : null}
+        {isPending ? (
+          <p
+            className="text-primary-700 mb-2 text-sm font-bold"
+            role="status"
+            aria-live="polite"
+          >
+            جاري حفظ الحصة ورفع المرفق...
           </p>
         ) : null}
         <FormFeedback state={state} />
@@ -867,39 +1030,10 @@ function LessonCard({
         </div>
       </div>
       <LessonEditForm lesson={lesson} courseId={courseId} folders={folders} />
-      {lesson.lesson_attachments.length > 0 ? (
-        <div className="grid gap-2">
-          {lesson.lesson_attachments.map((attachment) => (
-            <div
-              key={attachment.id}
-              className="bg-primary-50/40 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold"
-            >
-              <a
-                href={attachment.file_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary-700 hover:underline"
-              >
-                {attachment.title}
-                {attachment.file_size
-                  ? ` - ${formatFileSize(attachment.file_size)}`
-                  : ""}
-              </a>
-              <form action={deleteLessonAttachmentAction}>
-                <input type="hidden" name="courseId" value={courseId} />
-                <input
-                  type="hidden"
-                  name="attachmentId"
-                  value={attachment.id}
-                />
-                <button className="btn-secondary px-2.5 py-1.5 text-xs text-red-700">
-                  حذف المرفق
-                </button>
-              </form>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <LessonAttachments
+        attachments={lesson.lesson_attachments}
+        courseId={courseId}
+      />
       <form
         action={moveLessonToCourseAction}
         className="flex flex-wrap items-center gap-2"
@@ -1168,43 +1302,10 @@ export function LessonManager({
                       courseId={courseId}
                       folders={folders}
                     />
-                    {lesson.lesson_attachments.length > 0 ? (
-                      <div className="grid gap-2">
-                        {lesson.lesson_attachments.map((attachment) => (
-                          <div
-                            key={attachment.id}
-                            className="bg-primary-50/40 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold"
-                          >
-                            <a
-                              href={attachment.file_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-primary-700 hover:underline"
-                            >
-                              {attachment.title}
-                              {attachment.file_size
-                                ? ` - ${formatFileSize(attachment.file_size)}`
-                                : ""}
-                            </a>
-                            <form action={deleteLessonAttachmentAction}>
-                              <input
-                                type="hidden"
-                                name="courseId"
-                                value={courseId}
-                              />
-                              <input
-                                type="hidden"
-                                name="attachmentId"
-                                value={attachment.id}
-                              />
-                              <button className="btn-secondary px-2.5 py-1.5 text-xs text-red-700">
-                                حذف المرفق
-                              </button>
-                            </form>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
+                    <LessonAttachments
+                      attachments={lesson.lesson_attachments}
+                      courseId={courseId}
+                    />
                     <form
                       action={moveLessonToCourseAction}
                       className="flex flex-wrap items-center gap-2"

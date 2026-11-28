@@ -6,7 +6,11 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/lib/auth/action-state";
 import { deleteBunnyStreamVideo } from "@/lib/bunny-stream";
 import { deleteCourseAndRelatedData } from "@/lib/course-cleanup";
-import { uploadImage, uploadRawFile } from "@/lib/cloudinary";
+import {
+  deleteRawFileByUrl,
+  uploadImage,
+  uploadRawFile,
+} from "@/lib/cloudinary";
 import { requireRole } from "@/lib/auth/roles";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -246,9 +250,27 @@ async function uploadLessonAttachment(
     return null;
   }
 
+  const mimeExtensions: Record<string, string> = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "application/msword": "doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+      "docx",
+    "application/vnd.ms-powerpoint": "ppt",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+      "pptx",
+  };
+  const extension = mimeExtensions[file.type];
+
+  if (!extension) {
+    throw new Error("Unsupported lesson attachment type.");
+  }
+
   const result = await uploadRawFile(file, {
     folder: `tamkeen/teachers/${teacherId}/courses/${courseId}/attachments`,
-    publicId: `attachment-${Date.now()}`,
+    publicId: `attachment-${crypto.randomUUID()}.${extension}`,
   });
 
   return result.secureUrl;
@@ -913,6 +935,15 @@ export async function createLessonAction(
 
   if (error) {
     if (error.code === "23505") {
+      if (attachmentUrl) {
+        await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
+          console.error(
+            "Failed to clean up unattached lesson file.",
+            cleanupError,
+          ),
+        );
+      }
+
       return failure(
         "الفيديو ده مضاف بالفعل داخل الكورس.",
         {
@@ -923,20 +954,46 @@ export async function createLessonAction(
       );
     }
 
+    if (attachmentUrl) {
+      await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
+        console.error(
+          "Failed to clean up unattached lesson file.",
+          cleanupError,
+        ),
+      );
+    }
+
     return failure("تعذر إضافة الحصة.", undefined, values);
   }
 
   if (lesson && attachmentUrl) {
-    await supabase.from("lesson_attachments").insert({
-      lesson_id: lesson.id,
-      title:
-        parsed.data.attachmentTitle ||
-        parsed.data.attachmentFile?.name ||
-        "مرفق الحصة",
-      file_url: attachmentUrl,
-      file_type: parsed.data.attachmentFile?.type || null,
-      file_size: parsed.data.attachmentFile?.size ?? null,
-    });
+    const { error: attachmentError } = await supabase
+      .from("lesson_attachments")
+      .insert({
+        lesson_id: lesson.id,
+        title:
+          parsed.data.attachmentTitle ||
+          parsed.data.attachmentFile?.name ||
+          "مرفق الحصة",
+        file_url: attachmentUrl,
+        file_type: parsed.data.attachmentFile?.type || null,
+        file_size: parsed.data.attachmentFile?.size ?? null,
+      });
+
+    if (attachmentError) {
+      await supabase.from("lessons").delete().eq("id", lesson.id);
+      await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
+        console.error(
+          "Failed to clean up unattached lesson file.",
+          cleanupError,
+        ),
+      );
+      return failure(
+        "تم رفع الملف لكن تعذر ربطه بالحصة. حاول مرة أخرى.",
+        undefined,
+        values,
+      );
+    }
   }
 
   if (lesson) {
@@ -1080,16 +1137,32 @@ export async function updateLessonAction(
   }
 
   if (attachmentUrl) {
-    await supabase.from("lesson_attachments").insert({
-      lesson_id: parsed.data.lessonId,
-      title:
-        parsed.data.attachmentTitle ||
-        parsed.data.attachmentFile?.name ||
-        "مرفق الحصة",
-      file_url: attachmentUrl,
-      file_type: parsed.data.attachmentFile?.type || null,
-      file_size: parsed.data.attachmentFile?.size ?? null,
-    });
+    const { error: attachmentError } = await supabase
+      .from("lesson_attachments")
+      .insert({
+        lesson_id: parsed.data.lessonId,
+        title:
+          parsed.data.attachmentTitle ||
+          parsed.data.attachmentFile?.name ||
+          "مرفق الحصة",
+        file_url: attachmentUrl,
+        file_type: parsed.data.attachmentFile?.type || null,
+        file_size: parsed.data.attachmentFile?.size ?? null,
+      });
+
+    if (attachmentError) {
+      await deleteRawFileByUrl(attachmentUrl).catch((cleanupError) =>
+        console.error(
+          "Failed to clean up unattached lesson file.",
+          cleanupError,
+        ),
+      );
+      return failure(
+        "تم حفظ بيانات الحصة، لكن تعذر إضافة المرفق. حاول مرة أخرى.",
+        undefined,
+        values,
+      );
+    }
   }
 
   await replaceLessonQuiz(
@@ -1107,20 +1180,53 @@ export async function updateLessonAction(
   return success("تم حفظ الحصة.");
 }
 
-export async function deleteLessonAttachmentAction(formData: FormData) {
+export async function deleteLessonAttachmentAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const courseId = getString(formData, "courseId");
   const attachmentId = getString(formData, "attachmentId");
   const { teacher } = await requireTeacher();
 
   if (!(await assertOwnsCourse(teacher.id, courseId))) {
-    return;
+    return failure("الكورس غير موجود أو ليس من كورساتك.");
   }
 
   const supabase = await createClient();
+  const { data: attachment, error: loadError } = await supabase
+    .from("lesson_attachments")
+    .select("id, file_url, lesson:lessons!inner(course_id)")
+    .eq("id", attachmentId)
+    .eq("lesson.course_id", courseId)
+    .maybeSingle();
 
-  await supabase.from("lesson_attachments").delete().eq("id", attachmentId);
+  if (loadError || !attachment) {
+    console.error(
+      "Failed to load lesson attachment before deletion.",
+      loadError,
+    );
+    return failure("المرفق غير موجود أو لا يتبع هذا الكورس.");
+  }
+
+  const { data: deleted, error: deleteError } = await supabase
+    .from("lesson_attachments")
+    .delete()
+    .eq("id", attachmentId)
+    .select("id");
+
+  if (deleteError || !deleted?.length) {
+    console.error("Failed to delete lesson attachment record.", deleteError);
+    return failure("تعذر حذف المرفق. حاول مرة أخرى.");
+  }
+
+  try {
+    await deleteRawFileByUrl(attachment.file_url);
+  } catch (error) {
+    console.error("Failed to delete lesson attachment from Cloudinary.", error);
+  }
 
   revalidateLessonPaths(courseId);
+  return success("تم حذف المرفق.");
 }
 export async function deleteLessonAction(formData: FormData) {
   const courseId = getString(formData, "courseId");

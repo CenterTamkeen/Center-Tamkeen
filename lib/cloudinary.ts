@@ -118,7 +118,28 @@ export async function uploadRawFile(
   );
 }
 
-function getPublicIdFromUrl(url: string) {
+export async function deleteRawFileByUrl(url?: string | null) {
+  if (!url) {
+    return;
+  }
+
+  const publicId = getPublicIdFromUrl(url, true);
+
+  if (!publicId) {
+    return;
+  }
+
+  const result = await getCloudinary().uploader.destroy(publicId, {
+    invalidate: true,
+    resource_type: "raw",
+  });
+
+  if (result.result !== "ok" && result.result !== "not found") {
+    throw new Error(`Cloudinary raw asset deletion failed: ${result.result}`);
+  }
+}
+
+function getPublicIdFromUrl(url: string, preserveExtension = false) {
   try {
     const parsedUrl = new URL(url);
     const uploadMarker = "/upload/";
@@ -142,7 +163,8 @@ function getPublicIdFromUrl(url: string) {
       return null;
     }
 
-    const publicId = publicIdSegments.join("/").replace(/\.[^.]+$/, "");
+    const path = publicIdSegments.join("/");
+    const publicId = preserveExtension ? path : path.replace(/\.[^.]+$/, "");
     return publicId || null;
   } catch {
     return null;

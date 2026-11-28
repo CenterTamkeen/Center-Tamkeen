@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["exceljs"],
   experimental: {
     serverActions: {
-      bodySizeLimit: "10mb",
+      bodySizeLimit: "25mb",
     },
   },
   async redirects() {
