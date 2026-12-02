@@ -81,6 +81,10 @@ export async function generateAssistantJson(
       temperature: 0.2,
       max_tokens: maxTokens,
       response_format: { type: "json_object" },
+      // Gemma can spend the entire completion budget on reasoning before emitting JSON.
+      ...(model === defaultChatModel && {
+        chat_template_kwargs: { enable_thinking: false },
+      }),
       messages: [
         {
           role: "system",
