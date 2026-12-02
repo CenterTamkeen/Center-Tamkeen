@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 
 import { getPublicHeroAnnouncements } from "@/lib/announcements/data";
+import { AssistantShowcase } from "@/components/site/assistant-showcase";
 import { HeroAnnouncementsSlider } from "@/components/site/hero-announcements-slider";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
@@ -9,7 +10,9 @@ import { CourseCard } from "@/components/storefront/course-card";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { ReviewCard } from "@/components/storefront/review-card";
 import { AnimatedCounter } from "@/components/ui/animated-counter";
+import { AssistantRobotIcon } from "@/components/ui/icons";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
+import { assistantsEnabled } from "@/lib/assistant/config";
 import { getCurrentUserProfile, getRoleHomePath } from "@/lib/auth/roles";
 import {
   absoluteUrl,
@@ -359,6 +362,7 @@ export default async function Home() {
       getStorefrontStats(),
     ]);
   const dashboardHref = session ? getRoleHomePath(session.profile.role) : null;
+  const showAssistant = assistantsEnabled();
   const enrolledCourseIds = new Set(
     await getCurrentStudentEnrollmentCourseIds(
       courses.map((course) => course.id),
@@ -434,6 +438,15 @@ export default async function Home() {
                 <Link href="/courses" className="btn-primary px-7 py-3.5">
                   تصفح الكورسات
                 </Link>
+                {showAssistant && (
+                  <Link
+                    href="#tamkeen-assistant"
+                    className="btn-secondary group gap-2.5 px-6 py-3.5"
+                  >
+                    <AssistantRobotIcon className="size-5 motion-safe:transition-transform motion-safe:group-hover:-rotate-12" />
+                    شوف مساعد تمكين
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -460,6 +473,8 @@ export default async function Home() {
             </div>
           </div>
         </section>
+
+        {showAssistant && <AssistantShowcase role={session?.profile.role} />}
 
         <section id="teachers" className="container-page py-20">
           <SectionTitle
