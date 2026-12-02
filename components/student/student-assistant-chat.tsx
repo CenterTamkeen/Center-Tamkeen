@@ -20,6 +20,71 @@ type Exchange = { question: string; reply: AssistantReply };
 const actionClass =
   "border-border bg-surface text-primary-700 hover:bg-primary-50 focus-visible:outline-primary inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-start text-sm font-bold leading-5 focus-visible:outline-2 disabled:opacity-60";
 
+type PendingStatus = "checking" | "searching" | "answering" | "thinking";
+
+function isAssistantReply(value: unknown): value is AssistantReply {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "answer" in value &&
+    typeof value.answer === "string"
+  );
+}
+
+async function readProgressStream(
+  response: Response,
+  onStatus: (status: PendingStatus) => void,
+): Promise<AssistantReply> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("الاتصال انقطع. جرّب تبعت السؤال مرة تانية.");
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let reply: AssistantReply | undefined;
+  let failure: string | undefined;
+
+  function readEvent(block: string) {
+    const dataLine = block
+      .split(/\r?\n/)
+      .find((line) => line.startsWith("data:"));
+    if (!dataLine) return;
+
+    const event: unknown = JSON.parse(dataLine.slice(5).trim());
+    if (typeof event !== "object" || event === null) return;
+    const record = event as Record<string, unknown>;
+
+    if (
+      record.type === "status" &&
+      (record.status === "checking" ||
+        record.status === "searching" ||
+        record.status === "answering")
+    ) {
+      onStatus(record.status);
+    } else if (record.type === "complete" && isAssistantReply(record.reply)) {
+      reply = record.reply;
+    } else if (record.type === "error" && typeof record.message === "string") {
+      failure = record.message;
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      readEvent(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + 2);
+      boundary = buffer.indexOf("\n\n");
+    }
+    if (done) break;
+  }
+
+  if (buffer.trim()) readEvent(buffer);
+  if (failure) throw new Error(failure);
+  if (!reply) throw new Error("تعذّر استلام إجابة المساعد. جرّب مرة تانية.");
+  return reply;
+}
+
 export function StudentAssistantChat({
   mode,
   active,
@@ -44,6 +109,7 @@ export function StudentAssistantChat({
   const [thread, setThread] = useState<Exchange[]>([]);
   const [error, setError] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState("");
+  const [pendingStatus, setPendingStatus] = useState<PendingStatus>("thinking");
   const sending = useRef(false);
   const transcript = useRef<HTMLDivElement>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
@@ -128,11 +194,15 @@ export function StudentAssistantChat({
 
     setError("");
     setPendingQuestion(question);
+    setPendingStatus(isCurriculum ? "checking" : "thinking");
     setDraft("");
     try {
       const response = await fetch("/api/student-assistant", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(isCurriculum ? { Accept: "text/event-stream" } : {}),
+        },
         body: JSON.stringify({
           mode,
           task: prompt?.task,
@@ -148,7 +218,11 @@ export function StudentAssistantChat({
           ],
         }),
       });
-      const data = await response.json();
+      const data =
+        isCurriculum &&
+        response.headers.get("content-type")?.includes("text/event-stream")
+          ? await readProgressStream(response, setPendingStatus)
+          : await response.json();
       if (!response.ok) {
         setError(data.error ?? "حصلت مشكلة أثناء الإرسال.");
         setDraft(question);
@@ -353,7 +427,13 @@ export function StudentAssistantChat({
               className="text-primary-700 flex items-center gap-2 text-sm font-bold"
               role="status"
             >
-              بيراجع سؤالك
+              {pendingStatus === "checking"
+                ? "بيتحقق إن السؤال من منهج الثانوية العامة..."
+                : pendingStatus === "searching"
+                  ? "السؤال من المنهج، بيبحث على الإنترنت عن مصادر موثوقة..."
+                  : pendingStatus === "answering"
+                    ? "بيراجع نتائج البحث وبيجهز الشرح..."
+                    : "بيراجع سؤالك"}
               <span aria-hidden="true" className="flex gap-1">
                 {[0, 1, 2].map((dot) => (
                   <span

@@ -157,7 +157,11 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function handleAssistantPost(
+  request: Request,
+  onSearchStart?: () => void,
+  onSourcesReady?: () => void,
+) {
   if (!assistantsEnabled()) return fail("مساعد تمكين غير متاح حاليًا.", 503);
 
   const payload = requestSchema.safeParse(
@@ -300,6 +304,8 @@ export async function POST(request: Request) {
             fullName,
             progress: study?.find(({ id }) => id === target.id)?.progress,
           },
+          onSearchStart,
+          onSourcesReady,
         );
         return { ...reply, courseId: target.id };
       }
@@ -383,4 +389,67 @@ export async function POST(request: Request) {
     console.error("[student-assistant]", code);
     return fail("مساعد تمكين غير متاح مؤقتًا. جرّب مرة تانية بعد شوية.", 503);
   }
+}
+
+export async function POST(request: Request) {
+  if (!request.headers.get("accept")?.includes("text/event-stream")) {
+    return handleAssistantPost(request);
+  }
+
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (event: object) => {
+        if (!cancelled) {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+          );
+        }
+      };
+
+      send({ type: "status", status: "checking" });
+      void handleAssistantPost(
+        request,
+        () => send({ type: "status", status: "searching" }),
+        () => send({ type: "status", status: "answering" }),
+      )
+        .then(async (response) => {
+          const data: unknown = await response.json();
+          if (response.ok) {
+            send({ type: "complete", reply: data });
+            return;
+          }
+
+          const message = z.object({ error: z.string() }).safeParse(data)
+            .data?.error;
+          send({
+            type: "error",
+            message: message ?? "مساعد تمكين غير متاح مؤقتًا. جرّب مرة تانية.",
+          });
+        })
+        .catch((error: unknown) => {
+          const code = error instanceof Error ? error.name : "UnknownError";
+          console.error("[student-assistant-stream]", code);
+          send({
+            type: "error",
+            message: "مساعد تمكين غير متاح مؤقتًا. جرّب مرة تانية بعد شوية.",
+          });
+        })
+        .finally(() => {
+          if (!cancelled) controller.close();
+        });
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Cache-Control": "no-cache, no-transform",
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }
