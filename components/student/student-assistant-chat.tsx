@@ -51,6 +51,8 @@ const actionClass =
 
 type PendingStatus = "checking" | "searching" | "answering" | "thinking";
 
+class AssistantResponseError extends Error {}
+
 function isAssistantReply(value: unknown): value is AssistantReply {
   return (
     typeof value === "object" &&
@@ -109,7 +111,7 @@ async function readProgressStream(
   }
 
   if (buffer.trim()) readEvent(buffer);
-  if (failure) throw new Error(failure);
+  if (failure) throw new AssistantResponseError(failure);
   if (!reply) throw new Error("تعذّر استلام إجابة المساعد. جرّب مرة تانية.");
   return reply;
 }
@@ -375,8 +377,12 @@ export function StudentAssistantChat({
         ];
       });
       setActiveConversationId(conversationId);
-    } catch {
-      setError("الاتصال انقطع أو حصلت مشكلة في حفظ المحادثة. جرّب تاني.");
+    } catch (error) {
+      setError(
+        error instanceof AssistantResponseError
+          ? error.message
+          : "الاتصال انقطع أو حصلت مشكلة في حفظ المحادثة. جرّب تاني.",
+      );
       setDraft(question);
     } finally {
       sending.current = false;

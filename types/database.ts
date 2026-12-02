@@ -1210,6 +1210,10 @@ export type Database = {
         Args: { request_profile_id: string };
         Returns: boolean;
       };
+      assistant_consume_student_daily_message: {
+        Args: { request_profile_id: string };
+        Returns: boolean;
+      };
       assistant_get_lesson_source: {
         Args: { target_course_id: string; target_lesson_id: string };
         Returns: string | null;

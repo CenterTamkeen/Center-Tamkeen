@@ -207,6 +207,17 @@ async function handleAssistantPost(
       return fail("الكورس غير متاح لحسابك.", 403);
     }
 
+    const dailyQuota = await assistantDb.rpc(
+      "assistant_consume_student_daily_message",
+      { request_profile_id: profileId },
+    );
+    if (dailyQuota.error) throw dailyQuota.error;
+    if (!dailyQuota.data)
+      return fail(
+        "استخدمت الـ٥ رسائل المتاحة لحسابك النهارده. جرّب بعد ما الحد اليومي يتجدد.",
+        429,
+      );
+
     const plan = await planAssistantQuestion({
       questions,
       courses: mode === "curriculum" ? courses.curriculum : courses.support,
