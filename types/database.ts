@@ -1136,6 +1136,73 @@ export type Database = {
         };
         Relationships: [];
       };
+      assistant_conversations: {
+        Row: {
+          id: string;
+          profile_id: string;
+          mode: "support" | "curriculum";
+          title: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          profile_id: string;
+          mode: "support" | "curriculum";
+          title?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          profile_id?: string;
+          mode?: "support" | "curriculum";
+          title?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_conversations_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      assistant_conversation_messages: {
+        Row: {
+          id: string;
+          conversation_id: string;
+          question: string;
+          reply: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          conversation_id: string;
+          question: string;
+          reply: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          conversation_id?: string;
+          question?: string;
+          reply?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assistant_conversation_messages_conversation_id_fkey";
+            columns: ["conversation_id"];
+            isOneToOne: false;
+            referencedRelation: "assistant_conversations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 
 import {
   assistantHref,
@@ -16,6 +16,31 @@ import {
 import styles from "./student-assistant.module.css";
 
 type Exchange = { question: string; reply: AssistantReply };
+type SavedConversation = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  exchanges: Exchange[];
+};
+
+function isSavedConversation(value: unknown): value is SavedConversation {
+  if (typeof value !== "object" || value === null) return false;
+  const conversation = value as Partial<SavedConversation>;
+  return (
+    typeof conversation.id === "string" &&
+    typeof conversation.title === "string" &&
+    typeof conversation.updatedAt === "string" &&
+    Array.isArray(conversation.exchanges) &&
+    conversation.exchanges.every(
+      (exchange) =>
+        typeof exchange?.question === "string" &&
+        isAssistantReply(exchange.reply),
+    )
+  );
+}
+
+const conversationTitle = (question: string) =>
+  question.replace(/\s+/g, " ").slice(0, 48) || "محادثة جديدة";
 
 const actionClass =
   "border-border bg-surface text-primary-700 hover:bg-primary-50 focus-visible:outline-primary inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-start text-sm font-bold leading-5 focus-visible:outline-2 disabled:opacity-60";
@@ -106,7 +131,10 @@ export function StudentAssistantChat({
   const [courseId, setCourseId] = useState(initialCourse);
   const lessonId = courseId === initialCourse ? initialLesson : undefined;
   const [draft, setDraft] = useState("");
-  const [thread, setThread] = useState<Exchange[]>([]);
+  const [conversations, setConversations] = useState<SavedConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<
+    string | null
+  >(null);
   const [error, setError] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState("");
   const [pendingStatus, setPendingStatus] = useState<PendingStatus>("thinking");
@@ -114,12 +142,91 @@ export function StudentAssistantChat({
   const transcript = useRef<HTMLDivElement>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
   const isPending = Boolean(pendingQuestion);
+  const thread = useMemo(
+    () =>
+      conversations.find(
+        ({ id: conversationId }) => conversationId === activeConversationId,
+      )?.exchanges ?? [],
+    [activeConversationId, conversations],
+  );
   const isCurriculum = mode === "curriculum";
   const activeCount = welcome.curriculum.length;
   const canAsk = !isCurriculum || activeCount > 0;
   const fullPageParams = new URLSearchParams({ mode });
   if (courseId) fullPageParams.set("course", courseId);
   if (lessonId) fullPageParams.set("lesson", lessonId);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/student-assistant/history?mode=${mode}`, {
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const data: unknown = await response.json();
+        if (
+          !response.ok ||
+          typeof data !== "object" ||
+          data === null ||
+          !("conversations" in data) ||
+          !Array.isArray(data.conversations)
+        )
+          throw new Error("تعذّر تحميل المحادثات.");
+        const parsed = data.conversations.flatMap((item: unknown) => {
+          if (
+            typeof item !== "object" ||
+            item === null ||
+            !("updated_at" in item)
+          )
+            return [];
+          const saved = { ...item, updatedAt: item.updated_at };
+          return isSavedConversation(saved) ? [saved] : [];
+        });
+        if (cancelled) return;
+        setConversations(parsed);
+        setActiveConversationId(parsed[0]?.id ?? null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setConversations([]);
+        setActiveConversationId(null);
+        setError("مش قادر أحمل سجل المحادثات. جرّب تحدّث الصفحة.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  async function startNewConversation() {
+    if (isPending) return;
+    setError("");
+    try {
+      const response = await fetch("/api/student-assistant/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", mode }),
+      });
+      const data: unknown = await response.json();
+      if (
+        !response.ok ||
+        typeof data !== "object" ||
+        data === null ||
+        !("id" in data) ||
+        typeof data.id !== "string"
+      )
+        throw new Error();
+      const conversation: SavedConversation = {
+        id: data.id,
+        title: "محادثة جديدة",
+        updatedAt: new Date().toISOString(),
+        exchanges: [],
+      };
+      setConversations((current) => [conversation, ...current]);
+      setActiveConversationId(conversation.id);
+      setDraft("");
+    } catch {
+      setError("تعذّر إنشاء محادثة جديدة. جرّب تاني.");
+    }
+  }
 
   const starters: AssistantPrompt[] = [];
   if (isCurriculum && canAsk) {
@@ -197,6 +304,34 @@ export function StudentAssistantChat({
     setPendingStatus(isCurriculum ? "checking" : "thinking");
     setDraft("");
     try {
+      let conversationId = activeConversationId;
+      if (!conversationId) {
+        const createResponse = await fetch("/api/student-assistant/history", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "create", mode }),
+        });
+        const created: unknown = await createResponse.json();
+        if (
+          !createResponse.ok ||
+          typeof created !== "object" ||
+          created === null ||
+          !("id" in created) ||
+          typeof created.id !== "string"
+        )
+          throw new Error("تعذّر إنشاء محادثة.");
+        conversationId = created.id;
+        setActiveConversationId(conversationId);
+        setConversations((current) => [
+          {
+            id: conversationId!,
+            title: "محادثة جديدة",
+            updatedAt: new Date().toISOString(),
+            exchanges: [],
+          },
+          ...current,
+        ]);
+      }
       const response = await fetch("/api/student-assistant", {
         method: "POST",
         headers: {
@@ -228,9 +363,38 @@ export function StudentAssistantChat({
         setDraft(question);
         return;
       }
-      setThread((current) => [...current, { question, reply: data }]);
+      const exchange = { question, reply: data as AssistantReply };
+      const saveResponse = await fetch("/api/student-assistant/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "append",
+          mode,
+          conversationId,
+          question,
+          reply: exchange.reply,
+        }),
+      });
+      if (!saveResponse.ok)
+        setError("وصل الرد، بس حصلت مشكلة في حفظ المحادثة على حسابك.");
+      setConversations((current) => {
+        const existing = current.find(
+          ({ id: savedId }) => savedId === conversationId,
+        );
+        const updated: SavedConversation = {
+          id: conversationId,
+          title: existing?.title ?? conversationTitle(question),
+          updatedAt: new Date().toISOString(),
+          exchanges: [...(existing?.exchanges ?? []), exchange],
+        };
+        return [
+          updated,
+          ...current.filter(({ id: savedId }) => savedId !== conversationId),
+        ];
+      });
+      setActiveConversationId(conversationId);
     } catch {
-      setError("الاتصال انقطع. جرّب تبعت السؤال مرة تانية.");
+      setError("الاتصال انقطع أو حصلت مشكلة في حفظ المحادثة. جرّب تاني.");
       setDraft(question);
     } finally {
       sending.current = false;
@@ -262,6 +426,41 @@ export function StudentAssistantChat({
     <section
       className={`${styles.messageIn} ${compact ? "bg-surface" : "border-border bg-surface overflow-hidden rounded-3xl border"}`}
     >
+      <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6">
+        <p className="text-primary-700 text-sm font-bold">محادثاتك</p>
+        <button
+          type="button"
+          disabled={isPending}
+          onClick={() => void startNewConversation()}
+          className={actionClass}
+        >
+          + شات جديد
+        </button>
+        {conversations.length > 0 && (
+          <label className="sr-only" htmlFor={`${id}-history`}>
+            المحادثات السابقة
+          </label>
+        )}
+        {conversations.length > 0 && (
+          <select
+            id={`${id}-history`}
+            value={activeConversationId ?? ""}
+            disabled={isPending}
+            onChange={(event) => {
+              setActiveConversationId(event.target.value || null);
+              setError("");
+            }}
+            className="border-border bg-background focus-visible:outline-primary min-h-10 max-w-full min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm focus-visible:outline-2 sm:max-w-sm"
+          >
+            <option value="">محادثة جديدة</option>
+            {conversations.map((conversation) => (
+              <option key={conversation.id} value={conversation.id}>
+                {conversation.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
       {canAsk && (
         <div
           className={`border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 ${compact ? "" : "sm:px-6"}`}

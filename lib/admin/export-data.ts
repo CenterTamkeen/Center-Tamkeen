@@ -44,6 +44,8 @@ const tableOrderColumns: Record<TableName, string[]> = {
   notifications: ["created_at", "id"],
   hero_announcements: ["created_at", "id"],
   email_verification_codes: ["created_at", "id"],
+  assistant_conversations: ["updated_at", "id"],
+  assistant_conversation_messages: ["created_at", "id"],
 };
 
 /** Tables a dataset needs on top of the always-loaded reference tables. */
