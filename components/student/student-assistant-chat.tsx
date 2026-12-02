@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import {
   assistantHref,
@@ -38,9 +45,6 @@ function isSavedConversation(value: unknown): value is SavedConversation {
     )
   );
 }
-
-const conversationTitle = (question: string) =>
-  question.replace(/\s+/g, " ").slice(0, 48) || "محادثة جديدة";
 
 const actionClass =
   "border-border bg-surface text-primary-700 hover:bg-primary-50 focus-visible:outline-primary inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-start text-sm font-bold leading-5 focus-visible:outline-2 disabled:opacity-60";
@@ -136,6 +140,7 @@ export function StudentAssistantChat({
     string | null
   >(null);
   const [error, setError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [pendingQuestion, setPendingQuestion] = useState("");
   const [pendingStatus, setPendingStatus] = useState<PendingStatus>("thinking");
   const sending = useRef(false);
@@ -190,42 +195,20 @@ export function StudentAssistantChat({
         setConversations([]);
         setActiveConversationId(null);
         setError("مش قادر أحمل سجل المحادثات. جرّب تحدّث الصفحة.");
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [mode]);
 
-  async function startNewConversation() {
-    if (isPending) return;
+  function startNewConversation() {
+    if (sending.current || historyLoading) return;
+    setActiveConversationId(null);
     setError("");
-    try {
-      const response = await fetch("/api/student-assistant/history", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create", mode }),
-      });
-      const data: unknown = await response.json();
-      if (
-        !response.ok ||
-        typeof data !== "object" ||
-        data === null ||
-        !("id" in data) ||
-        typeof data.id !== "string"
-      )
-        throw new Error();
-      const conversation: SavedConversation = {
-        id: data.id,
-        title: "محادثة جديدة",
-        updatedAt: new Date().toISOString(),
-        exchanges: [],
-      };
-      setConversations((current) => [conversation, ...current]);
-      setActiveConversationId(conversation.id);
-      setDraft("");
-    } catch {
-      setError("تعذّر إنشاء محادثة جديدة. جرّب تاني.");
-    }
+    setDraft("");
   }
 
   const starters: AssistantPrompt[] = [];
@@ -295,7 +278,7 @@ export function StudentAssistantChat({
 
   async function sendQuestion(text: string, prompt?: AssistantPrompt) {
     const question = text.trim();
-    if (!question || sending.current) return;
+    if (!question || sending.current || historyLoading) return;
     const requestedCourse = prompt ? prompt.courseId : courseId;
     sending.current = true;
 
@@ -304,34 +287,6 @@ export function StudentAssistantChat({
     setPendingStatus(isCurriculum ? "checking" : "thinking");
     setDraft("");
     try {
-      let conversationId = activeConversationId;
-      if (!conversationId) {
-        const createResponse = await fetch("/api/student-assistant/history", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "create", mode }),
-        });
-        const created: unknown = await createResponse.json();
-        if (
-          !createResponse.ok ||
-          typeof created !== "object" ||
-          created === null ||
-          !("id" in created) ||
-          typeof created.id !== "string"
-        )
-          throw new Error("تعذّر إنشاء محادثة.");
-        conversationId = created.id;
-        setActiveConversationId(conversationId);
-        setConversations((current) => [
-          {
-            id: conversationId!,
-            title: "محادثة جديدة",
-            updatedAt: new Date().toISOString(),
-            exchanges: [],
-          },
-          ...current,
-        ]);
-      }
       const response = await fetch("/api/student-assistant", {
         method: "POST",
         headers: {
@@ -364,6 +319,24 @@ export function StudentAssistantChat({
         return;
       }
       const exchange = { question, reply: data as AssistantReply };
+      let conversationId = activeConversationId;
+      if (!conversationId) {
+        const createResponse = await fetch("/api/student-assistant/history", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "create", mode }),
+        });
+        const created: unknown = await createResponse.json();
+        if (
+          !createResponse.ok ||
+          typeof created !== "object" ||
+          created === null ||
+          !("id" in created) ||
+          typeof created.id !== "string"
+        )
+          throw new Error("تعذّر إنشاء محادثة.");
+        conversationId = created.id;
+      }
       const saveResponse = await fetch("/api/student-assistant/history", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -375,7 +348,16 @@ export function StudentAssistantChat({
           reply: exchange.reply,
         }),
       });
-      if (!saveResponse.ok)
+      const saved: unknown = await saveResponse.json().catch(() => null);
+      const savedTitle =
+        saveResponse.ok &&
+        typeof saved === "object" &&
+        saved !== null &&
+        "title" in saved &&
+        typeof saved.title === "string"
+          ? saved.title
+          : undefined;
+      if (!savedTitle)
         setError("وصل الرد، بس حصلت مشكلة في حفظ المحادثة على حسابك.");
       setConversations((current) => {
         const existing = current.find(
@@ -383,7 +365,7 @@ export function StudentAssistantChat({
         );
         const updated: SavedConversation = {
           id: conversationId,
-          title: existing?.title ?? conversationTitle(question),
+          title: savedTitle ?? existing?.title ?? "محادثة غير محفوظة",
           updatedAt: new Date().toISOString(),
           exchanges: [...(existing?.exchanges ?? []), exchange],
         };
@@ -407,7 +389,7 @@ export function StudentAssistantChat({
       <button
         key={`${prompt.task}:${prompt.courseId}:${prompt.label}`}
         type="button"
-        disabled={isPending}
+        disabled={isPending || historyLoading}
         onClick={() => {
           if (prompt.question) void sendQuestion(prompt.question, prompt);
           else {
@@ -430,8 +412,8 @@ export function StudentAssistantChat({
         <p className="text-primary-700 text-sm font-bold">محادثاتك</p>
         <button
           type="button"
-          disabled={isPending}
-          onClick={() => void startNewConversation()}
+          disabled={isPending || historyLoading}
+          onClick={startNewConversation}
           className={actionClass}
         >
           + شات جديد
@@ -670,7 +652,7 @@ export function StudentAssistantChat({
             />
             <button
               type="submit"
-              disabled={isPending || !draft.trim()}
+              disabled={isPending || historyLoading || !draft.trim()}
               className="btn-primary shrink-0 px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
             >
               إرسال
