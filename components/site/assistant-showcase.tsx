@@ -19,7 +19,7 @@ export function AssistantShowcase({ role }: { role?: AppRole }) {
           <div className={styles.intro}>
             <p className={styles.eyebrow}>
               <AssistantRobotIcon className="size-5" />
-              أول إيجنت تعليمي من تمكين
+              اول ايجنت في منصه تعليميه في مصر
             </p>
             <h2 id="tamkeen-assistant-title" className={styles.title}>
               اسأل عن الدرس.
