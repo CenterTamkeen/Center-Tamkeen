@@ -7,6 +7,9 @@ import {
 } from "@/lib/assistant/contracts";
 import type { AssistantCourse } from "@/lib/assistant/student-courses";
 import { generateAssistantJson } from "@/lib/assistant/workers-ai";
+import { redactAssistantQuestion } from "./redaction";
+
+export { redactAssistantQuestion };
 
 const planSchema = z.object({
   tasks: z.array(z.enum(assistantTasks)).min(1).max(3),
@@ -37,12 +40,6 @@ function normalizeQuestion(text: string) {
     .replace(/ة/g, "ه")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-}
-
-export function redactAssistantQuestion(question: string) {
-  return question
-    .replace(/[\p{Nd}](?:[ -]?[\p{Nd}]){5,}/gu, "[رقم مخفي]")
-    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[بريد مخفي]");
 }
 
 function findNamedCourse(question: string, courses: AssistantCourse[]) {
