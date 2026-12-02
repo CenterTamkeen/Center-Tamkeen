@@ -1,7 +1,9 @@
 export const assistantQuestionLimit = 1200;
 export const curriculumTextLimit = 24000;
 
-export const assistantModes = ["auto", "support", "curriculum"] as const;
+export const assistantSections = ["support", "curriculum"] as const;
+export type AssistantSection = (typeof assistantSections)[number];
+export const assistantModes = ["auto", ...assistantSections] as const;
 export type AssistantMode = (typeof assistantModes)[number];
 
 export const assistantTasks = [

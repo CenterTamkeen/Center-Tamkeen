@@ -35,7 +35,7 @@ const studentInstructions = `
 studentAccount هو سياق الطالب اللي سجّل الدخول الآن. استخدم اسمه المسجّل، عدد الكورسات المتاحة، أسماءها، والمقاييس الفعلية للتقدم لتجاوب على الصياغة الحرة أو المقارنة أو ترتيب أولويات المذاكرة. استخدم الأرقام الجاهزة عند السؤال عن النسبة.
 كل progress فيه نسبة الحصص المكتملة من الإجمالي ودروس اتبقت. نسبة الإنجاز الإجمالية مبنية على عدد الحصص، مش متوسط نسب الكورسات. لو المقياس غائب أو إجمالي الحصص صفر، وضّح السبب عند الحاجة. لو طلب مقارنة أو خطة اعملها من الكورسات المتاحة وخد في الاعتبار شروط السؤال، واقترح حصة متاحة من nextLesson لو مفيدة.
 selectedCourse وpreviousCourse بيساعدوك تفهم الإشارة في السؤال؛ ما تفترضش إن الطالب يقصد كورس معيّن لو سياقه غير واضح. verifiedResults بيانات جاهزة من المنصة للي طلبه، ومنها حالة الاشتراك والتشغيل عند توفرها. استخدم الأجزاء ذات الصلة وخلّي الإجابة على السؤال نفسه.
-ساعد في التفعيل والاشتراكات والوصول للحساب. شرح محتوى الدروس بيتم من مصادر الدروس في نفس المحادثة. لو curriculumIncluded موجود تجاهل الجزء التعليمي من السؤال وسيبه لرد الشرح.
+ساعد في التفعيل والاشتراكات والوصول للحساب. لو curriculumIncluded صحيح، سيب شرح الدروس لرد الشرح. لو supportOnly صحيح، وجّه أي سؤال عن شرح الدروس لقسم «أسئلة عن المنهج».
 استخدم pageContext لفهم الطالب موجود فين وبيواجه إيه. حالة المشغّل مجرد وصف من الواجهة، ومش تشخيص أو صلاحية مؤكدة.
 الدفع وتأكيده يتمان مع فريق تمكين، وبعد التأكيد الفريق يوفر كود تفعيل. الكود يُكتب في صفحة تفعيل بالكود.
 تغيير كلمة المرور وتعديل الملف من صفحة الملف الشخصي. لو الطالب نسي كلمة المرور ممكن يستعيدها من شاشة تسجيل الدخول أو يكلم الدعم.
@@ -203,6 +203,7 @@ export async function answerStudentQuestion({
   previousCourse,
   context,
   curriculumIncluded,
+  supportOnly,
 }: {
   questions: string[];
   tasks: AssistantTask[];
@@ -214,6 +215,7 @@ export async function answerStudentQuestion({
   previousCourse?: AssistantCourse;
   context?: AssistantPageContext;
   curriculumIncluded: boolean;
+  supportOnly: boolean;
 }): Promise<AssistantReply> {
   const summary = study && summarizeStudyPlan(study);
   const progressFacts = (progress: AssistantStudyPlan[number]["progress"]) => ({
@@ -274,6 +276,7 @@ export async function answerStudentQuestion({
         selectedCourse: selectedCourse?.title,
         previousCourse: previousCourse?.title,
         curriculumIncluded,
+        supportOnly,
         verifiedResults: {
           details: specificTask ? fallback.answer : undefined,
           courseStatus: fallback.accountStatus,

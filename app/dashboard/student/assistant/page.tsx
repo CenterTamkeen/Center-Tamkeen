@@ -5,9 +5,9 @@ import { z } from "zod";
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { ActivationCodeForm } from "@/components/site/activation-code-form";
-import { StudentAssistantChat } from "@/components/student/student-assistant-chat";
+import { StudentAssistantSections } from "@/components/student/student-assistant-sections";
 import { assistantsEnabled } from "@/lib/assistant/config";
-import { assistantHref, assistantModes } from "@/lib/assistant/contracts";
+import { assistantHref, assistantSections } from "@/lib/assistant/contracts";
 import {
   assistantWelcome,
   getAssistantCourses,
@@ -26,7 +26,7 @@ export default async function StudentAssistantPage({
 
   const { profile } = await requireRole("student", assistantHref);
   const query = await searchParams;
-  const mode = z.enum(assistantModes).safeParse(query.mode).data ?? "auto";
+  const section = z.enum(assistantSections).safeParse(query.mode).data;
   const targetCourse = z.uuid().safeParse(query.course).data;
   const targetLesson = z.uuid().safeParse(query.lesson).data;
   const supabase = await createClient();
@@ -39,29 +39,34 @@ export default async function StudentAssistantPage({
   const courses = student
     ? await getAssistantCourses(supabase, student.id, targetCourse)
     : { support: [], curriculum: [] };
-  const welcome = assistantWelcome(profile.full_name, courses);
-  const options = mode === "curriculum" ? welcome.curriculum : welcome.support;
-  const initialCourse =
-    targetCourse && options.some(({ id }) => id === targetCourse)
-      ? targetCourse
-      : mode === "curriculum" && options.length === 1
-        ? options[0].id
-        : "";
-  const lesson =
-    initialCourse && initialCourse === targetCourse ? targetLesson : undefined;
-
   return (
     <DashboardShell title="مساعد تمكين" eyebrow="لوحة الطالب">
       {student ? (
-        <StudentAssistantChat
-          key={`${mode}-${initialCourse}-${targetLesson ?? ""}`}
-          mode={mode}
-          welcome={welcome}
-          initialCourse={initialCourse}
-          initialLesson={lesson || undefined}
+        <StudentAssistantSections
+          key={`${section ?? "support"}-${targetCourse ?? ""}-${targetLesson ?? ""}`}
+          initialSection={section}
+          welcome={assistantWelcome(profile.full_name, courses)}
+          courseId={targetCourse}
+          lessonId={targetLesson}
           context={{
-            page: lesson ? "lesson" : initialCourse ? "course" : "dashboard",
+            page: targetCourse
+              ? targetLesson
+                ? "lesson"
+                : "course"
+              : "dashboard",
           }}
+          supportActions={
+            <details className="border-border bg-surface mt-4 rounded-2xl border px-4 py-3 sm:px-6">
+              <summary className="text-primary-700 cursor-pointer font-bold">
+                معاك كود تفعيل؟
+              </summary>
+              <ActivationCodeForm
+                userRole="student"
+                dashboardHref="/dashboard/student"
+                embedded
+              />
+            </details>
+          }
         />
       ) : (
         <p
@@ -70,18 +75,6 @@ export default async function StudentAssistantPage({
         >
           ملف الطالب غير مكتمل. تواصل مع فريق تمكين عشان تقدر تستخدم المساعد.
         </p>
-      )}
-      {mode !== "curriculum" && student && (
-        <details className="border-border bg-surface rounded-2xl border px-4 py-3 sm:px-6">
-          <summary className="text-primary-700 cursor-pointer font-bold">
-            معاك كود تفعيل؟
-          </summary>
-          <ActivationCodeForm
-            userRole="student"
-            dashboardHref="/dashboard/student"
-            embedded
-          />
-        </details>
       )}
       <Link
         href="/dashboard/student"

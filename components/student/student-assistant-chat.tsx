@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import {
+  assistantHref,
   assistantQuestionLimit,
-  type AssistantMode,
   type AssistantPageContext,
   type AssistantPrompt,
   type AssistantReply,
+  type AssistantSection,
   type AssistantWelcome,
 } from "@/lib/assistant/contracts";
 
@@ -21,13 +22,15 @@ const actionClass =
 
 export function StudentAssistantChat({
   mode,
+  active,
   welcome,
   initialCourse,
   initialLesson,
   context,
   compact = false,
 }: {
-  mode: AssistantMode;
+  mode: AssistantSection;
+  active: boolean;
   welcome: AssistantWelcome;
   initialCourse: string;
   initialLesson?: string;
@@ -45,65 +48,72 @@ export function StudentAssistantChat({
   const transcript = useRef<HTMLDivElement>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
   const isPending = Boolean(pendingQuestion);
+  const isCurriculum = mode === "curriculum";
   const activeCount = welcome.curriculum.length;
-  const activeCourse = welcome.curriculum.some(
-    (course) => course.id === courseId,
-  );
+  const canAsk = !isCurriculum || activeCount > 0;
+  const fullPageParams = new URLSearchParams({ mode });
+  if (courseId) fullPageParams.set("course", courseId);
+  if (lessonId) fullPageParams.set("lesson", lessonId);
+
   const starters: AssistantPrompt[] = [];
-  if (mode === "curriculum" || (activeCourse && lessonId)) {
+  if (isCurriculum && canAsk) {
     starters.push({
       label: lessonId ? "اشرح الحصة دي" : "اسأل عن الدرس",
       question: lessonId ? "ممكن تشرحلي الفكرة الأساسية في الحصة دي؟" : "",
       task: "curriculum",
       courseId: courseId || undefined,
     });
-  }
-  if (context?.page === "lesson" && courseId) {
+  } else if (!isCurriculum) {
+    const activeCourse = welcome.curriculum.some(({ id }) => id === courseId);
+    if (context?.page === "lesson" && lessonId && courseId) {
+      starters.push({
+        label: "راجع تشغيل الحصة",
+        question: "ممكن تراجع تشغيل الحصة دي؟",
+        task: "playback",
+        courseId,
+      });
+    }
+    if (courseId && !activeCourse) {
+      starters.push({
+        label: "راجع حالة الكورس",
+        question: "إيه حالة الكورس ده في حسابي؟",
+        task: "status",
+        courseId,
+      });
+    }
     starters.push({
-      label: "راجع تشغيل الحصة",
-      question: "ممكن تراجع تشغيل الحصة دي؟",
-      task: "playback",
-      courseId,
+      label: "اشتراكاتي",
+      question: "أنا مشترك في كام كورس؟",
+      task: "subscriptions",
     });
-  }
-  if (courseId && !activeCourse) {
-    starters.push({
-      label: "راجع حالة الكورس",
-      question: "إيه حالة الكورس ده في حسابي؟",
-      task: "status",
-      courseId,
-    });
-  }
-  starters.push({
-    label: "اشتراكاتي",
-    question: "أنا مشترك في كام كورس؟",
-    task: "subscriptions",
-  });
-  if (activeCount) {
-    starters.push({
-      label: "تقدّمي",
-      question: "إيه نسبة تقدّمي؟",
-      task: "progress",
-      courseId: activeCourse ? courseId : undefined,
-    });
-    starters.push({
-      label: "كمّل مذاكرتي",
-      question: "أكمّل مذاكرتي منين؟",
-      task: "resume",
-      courseId: activeCourse ? courseId : undefined,
-    });
-  } else {
-    starters.push({
-      label: "فعّل كورس",
-      question: "إزاي أفعّل كورس بكود؟",
-      task: "activation",
-    });
+    if (activeCount) {
+      starters.push(
+        {
+          label: "تقدّمي",
+          question: "إيه نسبة تقدّمي؟",
+          task: "progress",
+          courseId: activeCourse ? courseId : undefined,
+        },
+        {
+          label: "كمّل مذاكرتي",
+          question: "أكمّل مذاكرتي منين؟",
+          task: "resume",
+          courseId: activeCourse ? courseId : undefined,
+        },
+      );
+    } else {
+      starters.push({
+        label: "فعّل كورس",
+        question: "إزاي أفعّل كورس بكود؟",
+        task: "activation",
+      });
+    }
   }
 
   useEffect(() => {
-    if (transcript.current)
+    if (active && (thread.length || pendingQuestion) && transcript.current)
       transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [thread, pendingQuestion]);
+  }, [active, thread, pendingQuestion]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -178,35 +188,37 @@ export function StudentAssistantChat({
     <section
       className={`${styles.messageIn} ${compact ? "bg-surface" : "border-border bg-surface overflow-hidden rounded-3xl border"}`}
     >
-      <div
-        className={`border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 ${compact ? "" : "sm:px-6"}`}
-      >
-        <label
-          className="flex max-w-full min-w-0 flex-wrap items-center gap-2 font-bold"
-          htmlFor={`${id}-course`}
+      {canAsk && (
+        <div
+          className={`border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 ${compact ? "" : "sm:px-6"}`}
         >
-          سياق الكورس
-          <select
-            id={`${id}-course`}
-            value={courseId}
-            disabled={isPending}
-            onChange={(event) => {
-              setCourseId(event.target.value);
-              setError("");
-            }}
-            className="border-border bg-background focus-visible:outline-primary max-w-full rounded-xl border px-3 py-2 text-sm font-medium focus-visible:outline-2 sm:max-w-sm"
+          <label
+            className="flex max-w-full min-w-0 flex-wrap items-center gap-2 font-bold"
+            htmlFor={`${id}-course`}
           >
-            <option value="">كل الحساب</option>
-            {(mode === "curriculum" ? welcome.curriculum : welcome.support).map(
-              (course) => (
+            {isCurriculum ? "الكورس" : "سياق الكورس"}
+            <select
+              id={`${id}-course`}
+              value={courseId}
+              disabled={isPending}
+              onChange={(event) => {
+                setCourseId(event.target.value);
+                setError("");
+              }}
+              className="border-border bg-background focus-visible:outline-primary max-w-full rounded-xl border px-3 py-2 text-sm font-medium focus-visible:outline-2 sm:max-w-sm"
+            >
+              <option value="">
+                {isCurriculum ? "اختار الكورس" : "كل الحساب"}
+              </option>
+              {welcome[mode].map((course) => (
                 <option key={course.id} value={course.id}>
                   {course.title}
                 </option>
-              ),
-            )}
-          </select>
-        </label>
-      </div>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
       <div
         ref={transcript}
@@ -220,12 +232,21 @@ export function StudentAssistantChat({
               أهلًا يا <bdi>{welcome.fullName.trim().split(/\s+/)[0]}</bdi>
             </h2>
             <p className="text-foreground/75 mt-1 text-sm leading-7">
-              {activeCount
-                ? `عندك ${activeCount.toLocaleString("ar-EG")} كورس متاح. اسألني عن حسابك أو دروسك.`
-                : "اسألني عن حسابك أو عن تفعيل أول كورس."}
+              {isCurriculum
+                ? !canAsk
+                  ? "فعّل اشتراك في كورس عشان تقدر تسأل عن المنهج."
+                  : courseId
+                    ? "اسألني عن أي درس في الكورس اللي اخترته."
+                    : "اختار كورس من القائمة أو اكتب اسمه مع سؤالك عن الدرس."
+                : "اسألني عن التفعيل والاشتراكات وتشغيل الحصص أو تقدّمك."}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               {starters.map(promptButton)}
+              {!canAsk && (
+                <Link href="/activate-code" className={actionClass}>
+                  فعّل كورس
+                </Link>
+              )}
             </div>
           </div>
         )}
@@ -346,42 +367,56 @@ export function StudentAssistantChat({
         )}
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="border-border border-t p-4 sm:p-5"
-      >
-        <label className="sr-only" htmlFor={`${id}-question`}>
-          سؤالك
-        </label>
-        <div className="flex items-end gap-2 sm:gap-3">
-          <textarea
-            ref={questionInput}
-            id={`${id}-question`}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="اكتب سؤالك هنا…"
-            maxLength={assistantQuestionLimit}
-            disabled={isPending}
-            rows={2}
-            className="border-border bg-background focus-visible:outline-primary min-w-0 flex-1 resize-y rounded-xl border px-3 py-2 text-sm leading-6 focus-visible:outline-2 disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={isPending || !draft.trim()}
-            className="btn-primary shrink-0 px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            إرسال
-          </button>
-        </div>
-        <p className="text-foreground/65 mt-2 text-xs">
-          خلي أكواد التفعيل وكلمات المرور خارج المحادثة.
-        </p>
-        {error && (
-          <p role="alert" className="text-danger mt-2 text-sm font-semibold">
-            {error}
+      {canAsk && (
+        <form
+          onSubmit={handleSubmit}
+          className="border-border border-t p-4 sm:p-5"
+        >
+          <label className="sr-only" htmlFor={`${id}-question`}>
+            سؤالك
+          </label>
+          <div className="flex items-end gap-2 sm:gap-3">
+            <textarea
+              ref={questionInput}
+              id={`${id}-question`}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={
+                isCurriculum ? "اكتب سؤالك عن الدرس…" : "اكتب سؤالك هنا…"
+              }
+              maxLength={assistantQuestionLimit}
+              disabled={isPending}
+              rows={2}
+              className="border-border bg-background focus-visible:outline-primary min-w-0 flex-1 resize-y rounded-xl border px-3 py-2 text-sm leading-6 focus-visible:outline-2 disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={isPending || !draft.trim()}
+              className="btn-primary shrink-0 px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              إرسال
+            </button>
+          </div>
+          <p className="text-foreground/65 mt-2 text-xs">
+            خلي أكواد التفعيل وكلمات المرور خارج المحادثة.
           </p>
-        )}
-      </form>
+          {error && (
+            <p role="alert" className="text-danger mt-2 text-sm font-semibold">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
+      {compact && (
+        <footer className="border-border border-t px-4 py-3 text-xs">
+          <Link
+            href={`${assistantHref}?${fullPageParams}`}
+            className="text-primary-700 font-bold underline"
+          >
+            افتح الصفحة الكاملة
+          </Link>
+        </footer>
+      )}
     </section>
   );
 }

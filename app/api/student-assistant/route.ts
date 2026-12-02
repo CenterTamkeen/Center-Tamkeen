@@ -201,12 +201,23 @@ export async function POST(request: Request) {
 
     const plan = await planAssistantQuestion({
       questions,
-      courses: courses.support,
+      courses: mode === "curriculum" ? courses.curriculum : courses.support,
       mode,
       currentCourseId: currentCourse?.id,
       previousCourseId: previousCourse?.id,
       task,
     });
+    const tasks: AssistantTask[] =
+      mode === "curriculum"
+        ? ["curriculum"]
+        : mode === "support"
+          ? plan.tasks.filter((intent) => intent !== "curriculum")
+          : plan.tasks;
+    if (!tasks.length) {
+      return json({
+        answer: "اختار قسم «أسئلة عن المنهج» عشان تسأل عن شرح الدروس.",
+      });
+    }
     const course = findCourse(plan.courseId);
     let studyPromise: Promise<AssistantStudyPlan | null> | undefined;
     const readStudy = () =>
@@ -294,8 +305,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const curriculumIncluded = plan.tasks.includes("curriculum");
-    const accountTasks = plan.tasks.filter((intent) => intent !== "curriculum");
+    const curriculumIncluded = tasks.includes("curriculum");
+    const accountTasks = tasks.filter((intent) => intent !== "curriculum");
     async function answerAccount() {
       const fallbacks = Promise.all(accountTasks.map(handleTask));
       const useModel = !task || task === "support" || task === "playback";
@@ -320,6 +331,7 @@ export async function POST(request: Request) {
             ? { page: context.page }
             : context,
         curriculumIncluded,
+        supportOnly: mode === "support",
       });
     }
 

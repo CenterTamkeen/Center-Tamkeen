@@ -4,11 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
-import { StudentAssistantChat } from "@/components/student/student-assistant-chat";
 import {
   readAssistantPlayback,
   subscribeToAssistantPlayback,
 } from "@/components/student/assistant-playback-context";
+import { StudentAssistantSections } from "@/components/student/student-assistant-sections";
 import { AssistantRobotIcon } from "@/components/ui/icons";
 import {
   assistantHref,
@@ -98,13 +98,6 @@ function AssistantDock({
     }
   }
 
-  const initialCourse =
-    welcome?.support.find((course) => course.id === courseId)?.id ?? "";
-  const params = new URLSearchParams();
-  if (initialCourse) params.set("course", initialCourse);
-  if (initialCourse && initialCourse === courseId && lessonId)
-    params.set("lesson", lessonId);
-
   return (
     <>
       <button
@@ -190,18 +183,11 @@ function AssistantDock({
               </div>
             )}
             {welcome ? (
-              <StudentAssistantChat
-                mode="auto"
+              <StudentAssistantSections
                 welcome={welcome}
-                initialCourse={initialCourse}
-                initialLesson={
-                  initialCourse === courseId ? lessonId : undefined
-                }
-                context={
-                  initialCourse === courseId || !courseId
-                    ? { page, playback }
-                    : undefined
-                }
+                courseId={courseId}
+                lessonId={lessonId}
+                context={{ page, playback }}
                 compact
               />
             ) : error ? (
@@ -222,16 +208,6 @@ function AssistantDock({
                 بيحمّل المساعد…
               </p>
             )}
-            <footer className="border-border text-foreground/75 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs">
-              <Link
-                href={
-                  params.size ? `${assistantHref}?${params}` : assistantHref
-                }
-                className="text-primary-700 font-bold underline"
-              >
-                افتح الصفحة الكاملة
-              </Link>
-            </footer>
           </>
         )}
       </dialog>
