@@ -17,7 +17,10 @@ import {
   type AssistantReply,
   type AssistantTask,
 } from "@/lib/assistant/contracts";
-import { answerCurriculum } from "@/lib/assistant/curriculum";
+import {
+  answerCurriculum,
+  classifyCurriculumQuestion,
+} from "@/lib/assistant/curriculum";
 import {
   planAssistantQuestion,
   redactAssistantQuestion,
@@ -32,6 +35,7 @@ import {
   answerStudentQuestion,
   replyWithCourseSupport,
 } from "@/lib/assistant/support";
+import { AssistantWebSearchError } from "@/lib/assistant/web-search";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -245,25 +249,47 @@ export async function POST(request: Request) {
       }
 
       if (intent === "curriculum") {
-        const target =
+        const candidate =
           course ??
           currentCourse ??
           (courses.curriculum.length === 1 ? courses.curriculum[0] : undefined);
-        if (!target || !courses.curriculum.some(({ id }) => id === target.id)) {
-          return curriculumChoiceReply(courses.curriculum, questions.at(-1)!);
-        }
-        const [lesson, study] = await Promise.all([
-          lessonId && target.id === courseId
-            ? supabase
+        const target =
+          candidate && courses.curriculum.some(({ id }) => id === candidate.id)
+            ? candidate
+            : undefined;
+        const lesson =
+          lessonId && target && target.id === courseId
+            ? await supabase
                 .from("lessons")
                 .select("title")
                 .eq("id", lessonId)
                 .eq("course_id", target.id)
                 .maybeSingle()
-            : null,
-          readStudy(),
-        ]);
+            : null;
         if (lesson?.error) throw lesson.error;
+
+        const scope = await classifyCurriculumQuestion(
+          questions,
+          target,
+          lesson?.data?.title,
+        );
+        if (scope === "out_of_scope") {
+          return {
+            answer:
+              "السؤال ده خارج نطاق أسئلة منهج الثانوية العامة. اسألني عن مادة أو درس من المنهج.",
+          };
+        }
+        if (scope === "unclear") {
+          return {
+            answer:
+              "مش قادر أحدد إذا كان السؤال من منهج الثانوية العامة. وضّح المادة أو الصف أو اسم الدرس.",
+          };
+        }
+
+        if (!target || !courses.curriculum.some(({ id }) => id === target.id)) {
+          return curriculumChoiceReply(courses.curriculum, questions.at(-1)!);
+        }
+        const study = await readStudy();
         const reply = await answerCurriculum(
           assistantDb,
           studentId,
@@ -341,6 +367,15 @@ export async function POST(request: Request) {
     ]);
     return json(mergeReplies(replies.filter((reply) => reply !== null)));
   } catch (error) {
+    if (error instanceof AssistantWebSearchError) {
+      console.error("[student-assistant-search]", error.reason);
+      return fail(
+        error.reason === "not_configured"
+          ? "البحث على الإنترنت غير مفعّل حاليًا. تواصل مع إدارة المنصة."
+          : "تعذّر البحث على الإنترنت مؤقتًا. جرّب مرة تانية.",
+        503,
+      );
+    }
     const code =
       error instanceof Error
         ? error.name
