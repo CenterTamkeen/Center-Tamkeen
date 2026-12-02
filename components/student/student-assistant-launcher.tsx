@@ -19,6 +19,8 @@ import {
   type AssistantPage,
 } from "@/lib/assistant/contracts";
 
+import styles from "./student-assistant.module.css";
+
 const assistantHref = "/dashboard/student/assistant";
 
 function pageFromPath(pathname: string): AssistantPage {
@@ -69,6 +71,7 @@ function AssistantDock({
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const [openedOnce, setOpenedOnce] = useState(false);
   const [mode, setMode] = useState<AssistantMode>("support");
   const [options, setOptions] = useState<AssistantCourseOptions | null>(null);
   const [error, setError] = useState("");
@@ -112,25 +115,33 @@ function AssistantDock({
       <button
         type="button"
         aria-label="افتح مساعد تمكين"
-        title="مساعد تمكين"
         aria-haspopup="dialog"
         aria-controls={id}
         aria-expanded={open}
+        data-guest={guest}
+        data-guest-hint={guest && !openedOnce ? true : undefined}
         onClick={() => {
           dialog.current?.showModal();
           setOpen(true);
+          setOpenedOnce(true);
           if (!guest && !options && !open) void loadOptions();
         }}
-        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-40 grid size-14 place-items-center rounded-full border border-white/25 bg-[#0b4b41] text-white shadow-[0_8px_25px_#083a3260] outline-offset-4 hover:bg-[#0e5f52] focus-visible:outline-2 focus-visible:outline-[#b58b00] motion-safe:transition-colors sm:bottom-6 sm:left-6 sm:size-16"
+        className={`${styles.launcher} fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-40 grid size-14 place-items-center rounded-full border border-white/25 bg-[#0b4b41] text-white shadow-[0_8px_25px_#083a3260] outline-offset-4 hover:bg-[#0e5f52] focus-visible:outline-2 focus-visible:outline-[#b58b00] sm:bottom-6 sm:left-6 sm:size-16`}
       >
-        <AssistantRobotIcon className="size-8" />
+        <AssistantRobotIcon className={`${styles.launcherIcon} size-8`} />
+        <span
+          aria-hidden="true"
+          className={`${styles.hint} border-border bg-surface text-primary-700 rounded-full border px-3.5 py-2 text-sm font-black whitespace-nowrap shadow-[var(--shadow-card)]`}
+        >
+          {guest ? "محتاج مساعدة؟" : "مساعد تمكين"}
+        </span>
       </button>
       <dialog
         ref={dialog}
         id={id}
         aria-labelledby={`${id}-title`}
         onClose={() => setOpen(false)}
-        className="border-border bg-surface text-foreground fixed inset-auto bottom-[max(.75rem,env(safe-area-inset-bottom))] left-[max(.75rem,env(safe-area-inset-left))] m-0 max-h-[calc(100dvh-1.5rem)] w-[min(26rem,calc(100%-1.5rem))] max-w-none overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl border shadow-[var(--shadow-card-hover)] backdrop:bg-[#071411]/35 sm:bottom-6 sm:left-6"
+        className={`${styles.dialog} border-border bg-surface text-foreground fixed inset-auto bottom-[max(.75rem,env(safe-area-inset-bottom))] left-[max(.75rem,env(safe-area-inset-left))] m-0 max-h-[calc(100dvh-1.5rem)] w-[min(26rem,calc(100%-1.5rem))] max-w-none overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl border shadow-[var(--shadow-card-hover)] backdrop:bg-[#071411]/35 sm:bottom-6 sm:left-6`}
       >
         <header className="sticky top-0 z-10 flex items-center gap-3 bg-[#0b4b41] px-4 py-3 text-white">
           <span className="grid size-10 shrink-0 place-items-center rounded-full border border-white/25 bg-white/10">
@@ -198,7 +209,7 @@ function AssistantDock({
                     type="button"
                     aria-pressed={mode === value}
                     onClick={() => setMode(value)}
-                    className={`focus-visible:outline-primary rounded-xl border px-2 py-2 text-sm font-bold focus-visible:outline-2 ${mode === value ? "border-primary bg-primary-50 text-primary-700" : "border-border hover:bg-primary-50"}`}
+                    className={`focus-visible:outline-primary rounded-xl border px-2 py-2 text-sm font-bold focus-visible:outline-2 motion-safe:transition-colors ${mode === value ? "border-primary bg-primary-50 text-primary-700" : "border-border hover:bg-primary-50"}`}
                   >
                     {label}
                   </button>

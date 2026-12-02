@@ -11,6 +11,8 @@ import {
   type AssistantReply,
 } from "@/lib/assistant/contracts";
 
+import styles from "./student-assistant.module.css";
+
 type Exchange = { question: string; reply: AssistantReply };
 
 const prompts = {
@@ -98,11 +100,7 @@ export function StudentAssistantChat({
 
   return (
     <section
-      className={
-        compact
-          ? "bg-surface"
-          : "border-border bg-surface overflow-hidden rounded-3xl border"
-      }
+      className={`${styles.messageIn} ${compact ? "bg-surface" : "border-border bg-surface overflow-hidden rounded-3xl border"}`}
     >
       <div
         className={`border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 ${compact ? "" : "sm:px-6"}`}
@@ -188,7 +186,9 @@ export function StudentAssistantChat({
               <span className="sr-only">سؤالك</span>
               {question}
             </p>
-            <div className="border-border bg-surface max-w-2xl rounded-2xl rounded-br-sm border p-4">
+            <div
+              className={`${styles.messageIn} border-border bg-surface max-w-2xl rounded-2xl rounded-br-sm border p-4`}
+            >
               <p className="text-primary-700 mb-1 text-xs font-bold">
                 مساعد تمكين
               </p>
@@ -225,8 +225,19 @@ export function StudentAssistantChat({
             <p className="bg-primary-700 dark:bg-primary-100 ms-auto w-fit max-w-[88%] rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm leading-7 break-words whitespace-pre-wrap text-white">
               {pendingQuestion}
             </p>
-            <p className="text-primary-700 text-sm font-bold" role="status">
-              {isCurriculum ? "بيدوّر في محتوى الكورس…" : "بيراجع سؤالك…"}
+            <p
+              className="text-primary-700 flex items-center gap-2 text-sm font-bold"
+              role="status"
+            >
+              {isCurriculum ? "بيدوّر في محتوى الكورس" : "بيراجع سؤالك"}
+              <span aria-hidden="true" className="flex gap-1">
+                {[0, 1, 2].map((dot) => (
+                  <span
+                    key={dot}
+                    className={`${styles.thinkingDot} size-1.5 rounded-full bg-current opacity-60`}
+                  />
+                ))}
+              </span>
             </p>
           </div>
         )}
