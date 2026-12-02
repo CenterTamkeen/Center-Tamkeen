@@ -33,15 +33,17 @@ function pageFromPath(pathname: string): AssistantPage {
 
 export function StudentAssistantLauncher({
   courseContext,
+  guest = false,
 }: {
   courseContext?: AssistantCourseContext;
+  guest?: boolean;
 }) {
   const pathname = usePathname();
   if (pathname === assistantHref) return null;
 
   return (
     <AssistantDock
-      key={`${pathname}:${courseContext?.course.id ?? ""}:${courseContext?.lesson?.id ?? ""}`}
+      key={`${pathname}:${guest}:${courseContext?.course.id ?? ""}:${courseContext?.lesson?.id ?? ""}`}
       page={
         courseContext?.lesson
           ? "lesson"
@@ -50,6 +52,7 @@ export function StudentAssistantLauncher({
             : pageFromPath(pathname)
       }
       courseContext={courseContext}
+      guest={guest}
     />
   );
 }
@@ -57,9 +60,11 @@ export function StudentAssistantLauncher({
 function AssistantDock({
   page,
   courseContext,
+  guest,
 }: {
   page: AssistantPage;
   courseContext?: AssistantCourseContext;
+  guest: boolean;
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -114,7 +119,7 @@ function AssistantDock({
         onClick={() => {
           dialog.current?.showModal();
           setOpen(true);
-          if (!options && !open) void loadOptions();
+          if (!guest && !options && !open) void loadOptions();
         }}
         className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-40 grid size-14 place-items-center rounded-full border border-white/25 bg-[#0b4b41] text-white shadow-[0_8px_25px_#083a3260] outline-offset-4 hover:bg-[#0e5f52] focus-visible:outline-2 focus-visible:outline-[#b58b00] motion-safe:transition-colors sm:bottom-6 sm:left-6 sm:size-16"
       >
@@ -146,82 +151,105 @@ function AssistantDock({
             <span aria-hidden="true">×</span>
           </button>
         </header>
-        <div className="border-border space-y-3 border-b px-4 py-3">
-          {courseContext && (
-            <div className="bg-primary-50 rounded-xl px-3 py-2 text-xs leading-6">
-              <p className="font-bold">{courseContext.course.title}</p>
-              {courseContext.lesson && <p>{courseContext.lesson.title}</p>}
-              {playback && (
-                <p className="text-primary-700 font-semibold">
-                  {assistantPlaybackLabels[playback]}
-                </p>
-              )}
-            </div>
-          )}
-          <div
-            aria-label="نوع المساعدة"
-            role="group"
-            className="grid grid-cols-2 gap-2"
-          >
-            {(
-              [
-                ["support", "خدمة العملاء"],
-                ["curriculum", "اسأل عن المنهج"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={mode === value}
-                onClick={() => setMode(value)}
-                className={`focus-visible:outline-primary rounded-xl border px-2 py-2 text-sm font-bold focus-visible:outline-2 ${mode === value ? "border-primary bg-primary-50 text-primary-700" : "border-border hover:bg-primary-50"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {options ? (
-          <StudentAssistantChat
-            key={mode}
-            mode={mode}
-            courses={courses}
-            initialCourse={initialCourse}
-            initialLesson={initialCourse === courseId ? lessonId : undefined}
-            context={
-              initialCourse === courseId || !courseId
-                ? { page, playback }
-                : undefined
-            }
-            compact
-          />
-        ) : error ? (
-          <div className="p-4">
-            <p role="alert" className="text-danger text-sm">
-              {error}
+        {guest ? (
+          <div className="space-y-4 p-4 sm:p-5">
+            <p className="text-sm leading-7">
+              سجّل دخول بحساب طالب عشان تسأل عن اشتراكك أو دروسك.
             </p>
-            <button
-              type="button"
-              className="btn-secondary mt-2 px-3 py-2 text-sm"
-              onClick={() => void loadOptions()}
-            >
-              حاول تاني
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={`/login?next=${encodeURIComponent(assistantHref)}`}
+                className="btn-primary px-4 py-2 text-sm"
+              >
+                تسجيل الدخول
+              </Link>
+              <Link href="/contact" className="btn-secondary px-4 py-2 text-sm">
+                تواصل مع الدعم
+              </Link>
+            </div>
           </div>
         ) : (
-          <p className="p-4 text-sm" role="status">
-            بيحمّل المساعد…
-          </p>
+          <>
+            <div className="border-border space-y-3 border-b px-4 py-3">
+              {courseContext && (
+                <div className="bg-primary-50 rounded-xl px-3 py-2 text-xs leading-6">
+                  <p className="font-bold">{courseContext.course.title}</p>
+                  {courseContext.lesson && <p>{courseContext.lesson.title}</p>}
+                  {playback && (
+                    <p className="text-primary-700 font-semibold">
+                      {assistantPlaybackLabels[playback]}
+                    </p>
+                  )}
+                </div>
+              )}
+              <div
+                aria-label="نوع المساعدة"
+                role="group"
+                className="grid grid-cols-2 gap-2"
+              >
+                {(
+                  [
+                    ["support", "خدمة العملاء"],
+                    ["curriculum", "اسأل عن المنهج"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={mode === value}
+                    onClick={() => setMode(value)}
+                    className={`focus-visible:outline-primary rounded-xl border px-2 py-2 text-sm font-bold focus-visible:outline-2 ${mode === value ? "border-primary bg-primary-50 text-primary-700" : "border-border hover:bg-primary-50"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {options ? (
+              <StudentAssistantChat
+                key={mode}
+                mode={mode}
+                courses={courses}
+                initialCourse={initialCourse}
+                initialLesson={
+                  initialCourse === courseId ? lessonId : undefined
+                }
+                context={
+                  initialCourse === courseId || !courseId
+                    ? { page, playback }
+                    : undefined
+                }
+                compact
+              />
+            ) : error ? (
+              <div className="p-4">
+                <p role="alert" className="text-danger text-sm">
+                  {error}
+                </p>
+                <button
+                  type="button"
+                  className="btn-secondary mt-2 px-3 py-2 text-sm"
+                  onClick={() => void loadOptions()}
+                >
+                  حاول تاني
+                </button>
+              </div>
+            ) : (
+              <p className="p-4 text-sm" role="status">
+                بيحمّل المساعد…
+              </p>
+            )}
+            <footer className="border-border text-foreground/75 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs">
+              <span>سياق الصفحة بيتشارك وقت إرسال السؤال.</span>
+              <Link
+                href={`${assistantHref}?${params}`}
+                className="text-primary-700 font-bold underline"
+              >
+                افتح الصفحة الكاملة
+              </Link>
+            </footer>
+          </>
         )}
-        <footer className="border-border text-foreground/75 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs">
-          <span>سياق الصفحة بيتشارك وقت إرسال السؤال.</span>
-          <Link
-            href={`${assistantHref}?${params}`}
-            className="text-primary-700 font-bold underline"
-          >
-            افتح الصفحة الكاملة
-          </Link>
-        </footer>
       </dialog>
     </>
   );

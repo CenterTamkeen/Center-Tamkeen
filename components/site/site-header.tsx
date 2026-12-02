@@ -26,8 +26,11 @@ export async function SiteHeader({
         userAvatarUrl={session?.profile.avatar_url ?? null}
         notifications={notifications}
       />
-      {userRole === "student" && assistantsEnabled() && (
-        <StudentAssistantLauncher courseContext={assistantCourseContext} />
+      {assistantsEnabled() && (!userRole || userRole === "student") && (
+        <StudentAssistantLauncher
+          courseContext={assistantCourseContext}
+          guest={!userRole}
+        />
       )}
     </>
   );
