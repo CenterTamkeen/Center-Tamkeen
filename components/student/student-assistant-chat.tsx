@@ -615,11 +615,11 @@ export function StudentAssistantChat({
               role="status"
             >
               {pendingStatus === "checking"
-                ? "بيتحقق إن السؤال من منهج الثانوية العامة..."
+                ? "بيراجع سؤالك..."
                 : pendingStatus === "searching"
-                  ? "السؤال من المنهج، بيبحث على الإنترنت عن مصادر موثوقة..."
+                  ? "بيبحث على الإنترنت وبيفتح المصادر..."
                   : pendingStatus === "answering"
-                    ? "بيراجع نتائج البحث وبيجهز الشرح..."
+                    ? "بيراجع المصادر وبيجهز الشرح..."
                     : "بيراجع سؤالك"}
               <span aria-hidden="true" className="flex gap-1">
                 {[0, 1, 2].map((dot) => (

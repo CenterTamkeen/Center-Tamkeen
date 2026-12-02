@@ -4,7 +4,7 @@ const defaultChatModel = "@cf/google/gemma-4-26b-a4b-it";
 const embeddingModel = "@cf/baai/bge-m3";
 const embeddingDimensions = 1024;
 
-const answerSchema = z.object({
+export const assistantAnswerSchema = z.object({
   answer: z.string().trim().min(1).max(5000),
   sources: z.array(z.number().int().positive()).max(5),
 });
@@ -36,14 +36,14 @@ async function callWorkersAI(path: string, body: object, timeout = 25000) {
   return response.json() as Promise<unknown>;
 }
 
-export async function embedAssistantText(text: string[]) {
+export async function embedAssistantText(text: string[], timeout = 15000) {
   const response = await callWorkersAI(
     "v1/embeddings",
     {
       model: embeddingModel,
       input: text,
     },
-    15000,
+    timeout,
   );
   const { data } = z
     .object({
@@ -111,7 +111,7 @@ export async function generateAssistantAnswer(
   instructions: string,
   context: object,
 ) {
-  return answerSchema.parse(
+  return assistantAnswerSchema.parse(
     await generateAssistantJson(
       `${instructions}\nأرجع JSON فقط بالشكل {"answer":"نص الإجابة","sources":[1]}.`,
       context,

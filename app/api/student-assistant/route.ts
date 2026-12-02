@@ -19,7 +19,7 @@ import {
 } from "@/lib/assistant/contracts";
 import {
   answerCurriculum,
-  classifyCurriculumQuestion,
+  planCurriculumSearch,
 } from "@/lib/assistant/curriculum";
 import {
   planAssistantQuestion,
@@ -163,6 +163,7 @@ async function handleAssistantPost(
   onSourcesReady?: () => void,
 ) {
   if (!assistantsEnabled()) return fail("مساعد تمكين غير متاح حاليًا.", 503);
+  const deadline = Date.now() + (maxDuration - 4) * 1000;
 
   const payload = requestSchema.safeParse(
     await request.json().catch(() => null),
@@ -234,7 +235,7 @@ async function handleAssistantPost(
           : plan.tasks;
     if (!tasks.length) {
       return json({
-        answer: "اختار قسم «أسئلة عن المنهج» عشان تسأل عن شرح الدروس.",
+        answer: "اختار قسم «أسئلة عن المنهج» عشان تسأل سؤال تعليمي.",
       });
     }
     const course = findCourse(plan.courseId);
@@ -283,21 +284,21 @@ async function handleAssistantPost(
             : null;
         if (lesson?.error) throw lesson.error;
 
-        const scope = await classifyCurriculumQuestion(
+        const searchPlan = await planCurriculumSearch(
           questions,
           target,
           lesson?.data?.title,
         );
-        if (scope === "out_of_scope") {
+        if (searchPlan.decision === "out_of_scope") {
           return {
             answer:
-              "السؤال ده خارج نطاق أسئلة منهج الثانوية العامة. اسألني عن مادة أو درس من المنهج.",
+              "القسم ده للأسئلة التعليمية. اسألني عن مفهوم أو درس محتاج تفهمه.",
           };
         }
-        if (scope === "unclear") {
+        if (searchPlan.decision === "unclear") {
           return {
             answer:
-              "مش قادر أحدد إذا كان السؤال من منهج الثانوية العامة. وضّح المادة أو الصف أو اسم الدرس.",
+              "محتاج أفهم سؤالك أكتر. قولّي اسم الموضوع أو الجزء اللي عايز تفهمه.",
           };
         }
 
@@ -315,8 +316,13 @@ async function handleAssistantPost(
             fullName,
             progress: study?.find(({ id }) => id === target.id)?.progress,
           },
-          onSearchStart,
-          onSourcesReady,
+          {
+            queries: searchPlan.queries,
+            crossCheck: searchPlan.crossCheck,
+            deadline,
+            onSearchStart,
+            onSourcesReady,
+          },
         );
         return { ...reply, courseId: target.id };
       }
