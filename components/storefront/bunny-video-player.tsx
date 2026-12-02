@@ -4,6 +4,8 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { setAssistantPlayback } from "@/components/student/assistant-playback-context";
+
 type BunnyVideoStatus = {
   status: number | null;
   isPlayable: boolean;
@@ -29,6 +31,7 @@ type BunnyVideoPlayerProps = {
   initialStatus?: BunnyVideoStatus;
   initialProgressStatus?: LessonProgressStatus;
   completedContent?: ReactNode;
+  shareAssistantContext?: boolean;
 };
 
 const defaultStatus: BunnyVideoStatus = {
@@ -51,11 +54,14 @@ export function BunnyVideoPlayer({
   initialStatus,
   initialProgressStatus = "not_started",
   completedContent,
+  shareAssistantContext = false,
 }: BunnyVideoPlayerProps) {
   const [hasStarted, setHasStarted] = useState(!posterUrl);
   const [embedUrl, setEmbedUrl] = useState<string | null>(null);
   const [provider, setProvider] = useState<VideoProvider>(videoProvider);
-  const [playbackError, setPlaybackError] = useState("");
+  const [playbackError, setPlaybackError] = useState<
+    "playback_limit_reached" | "unavailable" | "fetch_failed" | null
+  >(null);
   const [remainingPlaybacks, setRemainingPlaybacks] = useState<number | null>(
     null,
   );
@@ -95,6 +101,30 @@ export function BunnyVideoPlayer({
 
     return `${Math.round(status.encodeProgress).toLocaleString("ar-EG")}%`;
   }, [status.encodeProgress]);
+
+  useEffect(() => {
+    if (!shareAssistantContext) return;
+
+    if (playbackError === "playback_limit_reached") {
+      setAssistantPlayback(lessonId, "limit_reached");
+    } else if (playbackError || status.hasFailed) {
+      setAssistantPlayback(lessonId, "unavailable");
+    } else if (hasStarted) {
+      setAssistantPlayback(
+        lessonId,
+        !embedUrl ? "opening" : shouldPoll ? "processing" : "player_open",
+      );
+    }
+    return () => setAssistantPlayback(lessonId);
+  }, [
+    embedUrl,
+    hasStarted,
+    lessonId,
+    playbackError,
+    shareAssistantContext,
+    shouldPoll,
+    status.hasFailed,
+  ]);
 
   const saveProgress = useCallback(
     async (nextStatus: "in_progress" | "completed", watchedSeconds = 0) => {
@@ -224,7 +254,7 @@ export function BunnyVideoPlayer({
 
     async function loadPlaybackUrl() {
       try {
-        setPlaybackError("");
+        setPlaybackError(null);
         const response = await fetch(
           `/api/bunny/playback?lessonId=${encodeURIComponent(lessonId)}`,
           {
@@ -239,8 +269,8 @@ export function BunnyVideoPlayer({
 
           setPlaybackError(
             data?.reason === "playback_limit_reached"
-              ? "وصلت للحد الأقصى لمشاهدة هذه الحصة."
-              : "الفيديو غير متاح حاليًا.",
+              ? "playback_limit_reached"
+              : "unavailable",
           );
           return;
         }
@@ -267,7 +297,7 @@ export function BunnyVideoPlayer({
         }
       } catch {
         if (!controller.signal.aborted) {
-          setPlaybackError("تعذر تجهيز تشغيل الفيديو.");
+          setPlaybackError("fetch_failed");
         }
       }
     }
@@ -353,9 +383,14 @@ export function BunnyVideoPlayer({
   }
 
   if (!embedUrl) {
+    const message = {
+      playback_limit_reached: "وصلت للحد الأقصى لمشاهدة هذه الحصة.",
+      unavailable: "الفيديو غير متاح حاليًا.",
+      fetch_failed: "تعذر تجهيز تشغيل الفيديو.",
+    };
     return (
       <div className="bg-foreground/5 text-foreground/55 flex aspect-video items-center justify-center rounded-xl px-4 text-center text-sm font-bold">
-        {playbackError || "جاري تجهيز تشغيل الفيديو."}
+        {playbackError ? message[playbackError] : "جاري تجهيز تشغيل الفيديو."}
       </div>
     );
   }

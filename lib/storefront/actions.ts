@@ -95,6 +95,7 @@ function revalidateActivationPaths(courseId?: string, courseHref?: string) {
   }
 
   revalidatePath("/dashboard/student");
+  revalidatePath("/dashboard/student/assistant");
   revalidatePath("/dashboard/teacher");
   revalidatePath("/dashboard/admin");
   revalidatePath("/dashboard/admin/activation-codes");

@@ -11,6 +11,7 @@ import { WhatsappContactList } from "@/components/site/whatsapp-contact-list";
 type ActivationCodeFormProps = {
   userRole: AppRole | null;
   dashboardHref: string | null;
+  embedded?: boolean;
 };
 
 const activationCodeWhatsappMessage =
@@ -19,6 +20,7 @@ const activationCodeWhatsappMessage =
 export function ActivationCodeForm({
   userRole,
   dashboardHref,
+  embedded = false,
 }: ActivationCodeFormProps) {
   const [activationCode, setActivationCode] = useState("");
   const [state, formAction, isPending] = useActionState(
@@ -69,10 +71,12 @@ export function ActivationCodeForm({
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl">
+    <div
+      className={embedded ? "mt-4 w-full max-w-sm" : "mx-auto w-full max-w-xl"}
+    >
       <form
         action={formAction}
-        className="glass-panel-strong rounded-xl p-5 sm:p-6"
+        className={embedded ? "" : "glass-panel-strong rounded-xl p-5 sm:p-6"}
       >
         <label className="space-y-2">
           <span className="text-foreground/80 text-sm font-bold">
@@ -130,9 +134,11 @@ export function ActivationCodeForm({
         </div>
       </form>
 
-      <div className="mt-5">
-        <WhatsappContactList message={activationCodeWhatsappMessage} />
-      </div>
+      {!embedded && (
+        <div className="mt-5">
+          <WhatsappContactList message={activationCodeWhatsappMessage} />
+        </div>
+      )}
     </div>
   );
 }

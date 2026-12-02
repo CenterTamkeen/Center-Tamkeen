@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { NotificationsPanel } from "@/components/dashboard/notifications-panel";
+import { assistantsEnabled } from "@/lib/assistant/config";
 import { requireRole } from "@/lib/auth/roles";
 import { getProfileNotifications } from "@/lib/notifications/data";
 import { getStudentDashboard } from "@/lib/student/data";
@@ -107,6 +108,30 @@ export default async function StudentDashboardPage() {
       title={`مرحبًا يا ${profile.full_name}`}
       eyebrow="لوحة الطالب"
     >
+      {assistantsEnabled() && (
+        <section className="border-border bg-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 sm:p-5">
+          <div>
+            <h2 className="text-lg font-black">مساعد تمكين</h2>
+            <p className="text-foreground/70 mt-1 text-sm">
+              اسأل عن مشكلة في حسابك أو عن درس في كورساتك.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/dashboard/student/assistant"
+              className="btn-secondary px-4 py-2 text-sm"
+            >
+              خدمة العملاء
+            </Link>
+            <Link
+              href="/dashboard/student/assistant?mode=curriculum"
+              className="btn-primary px-4 py-2 text-sm"
+            >
+              اسأل عن المنهج
+            </Link>
+          </div>
+        </section>
+      )}
       <section className="grid gap-4 md:grid-cols-3">
         <StudentStatCard
           label="إجمالي الكورسات"

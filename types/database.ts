@@ -1139,6 +1139,31 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      assistant_consume_request: {
+        Args: { request_profile_id: string };
+        Returns: boolean;
+      };
+      assistant_get_lesson_source: {
+        Args: { target_course_id: string; target_lesson_id: string };
+        Returns: string | null;
+      };
+      assistant_replace_lesson_source: {
+        Args: {
+          target_course_id: string;
+          target_lesson_id: string;
+          source_content: string | null;
+          source_chunks: Json;
+        };
+        Returns: undefined;
+      };
+      assistant_search_curriculum: {
+        Args: {
+          target_course_id: string;
+          requesting_student_id: string;
+          question_embedding: string;
+        };
+        Returns: { lesson_id: string; lesson_title: string; content: string }[];
+      };
       can_access_course: {
         Args: {
           course_uuid: string;

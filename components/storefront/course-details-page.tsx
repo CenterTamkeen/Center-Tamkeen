@@ -13,6 +13,7 @@ import { CourseLessonsOutline } from "@/components/storefront/course-lessons-out
 import { LessonQuiz } from "@/components/storefront/lesson-quiz";
 import { PurchaseScrollButton } from "@/components/storefront/purchase-scroll-button";
 import { ScrollReveal } from "@/components/ui/scroll-reveal";
+import { assistantsEnabled } from "@/lib/assistant/config";
 import { getCurrentUserProfile } from "@/lib/auth/roles";
 import { getBunnyStreamVideoStatus } from "@/lib/bunny-stream";
 import {
@@ -163,6 +164,12 @@ export async function CourseDetailsPage({
         )
       : undefined;
   const playableLesson = explicitlySelectedLesson ?? autoSelectedLesson;
+  const showAssistant = isStudent && assistantsEnabled();
+  const assistantLesson =
+    playableLesson ??
+    (!isEnrolled && previewLesson && hasPlayableVideo(previewLesson)
+      ? previewLesson
+      : undefined);
   const playableVideoStatus = playableLesson?.bunny_video_id
     ? await getBunnyStreamVideoStatus(playableLesson.bunny_video_id)
     : undefined;
@@ -197,7 +204,19 @@ export async function CourseDetailsPage({
 
   return (
     <>
-      <SiteHeader />
+      <SiteHeader
+        assistantCourseContext={
+          showAssistant
+            ? {
+                course: { id: course.id, title: course.title },
+                lesson: assistantLesson && {
+                  id: assistantLesson.id,
+                  title: assistantLesson.title,
+                },
+              }
+            : undefined
+        }
+      />
       <main className="overflow-x-hidden">
         {/* Hero */}
         <section
@@ -387,6 +406,7 @@ export async function CourseDetailsPage({
                     </span>
                   </div>
                   <BunnyVideoPlayer
+                    key={playableLesson.id}
                     lessonId={playableLesson.id}
                     courseId={course.id}
                     title={playableLesson.title}
@@ -400,6 +420,7 @@ export async function CourseDetailsPage({
                     watermarkName={viewerName}
                     watermarkEmail={viewerEmail}
                     initialStatus={playableVideoStatus}
+                    shareAssistantContext={showAssistant}
                     initialProgressStatus={
                       progressByLessonId.get(playableLesson.id)?.status ??
                       "not_started"
@@ -413,6 +434,22 @@ export async function CourseDetailsPage({
                     lessons={course.lessons}
                     currentLessonId={playableLesson.id}
                   />
+                  {showAssistant && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Link
+                        href={`/dashboard/student/assistant?course=${course.id}&lesson=${playableLesson.id}`}
+                        className="btn-secondary px-3 py-2 text-sm"
+                      >
+                        مشكلة في تشغيل الحصة؟
+                      </Link>
+                      <Link
+                        href={`/dashboard/student/assistant?mode=curriculum&course=${course.id}&lesson=${playableLesson.id}`}
+                        className="btn-secondary px-3 py-2 text-sm"
+                      >
+                        اسأل عن المنهج
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </ScrollReveal>
             ) : !isEnrolled ? (
@@ -560,6 +597,14 @@ export async function CourseDetailsPage({
                   </svg>
                   حصة Preview
                 </h2>
+                {showAssistant && !isEnrolled && (
+                  <Link
+                    href={`/dashboard/student/assistant?course=${course.id}`}
+                    className="text-primary-700 mt-3 inline-block text-sm font-bold underline-offset-4 hover:underline"
+                  >
+                    مساعدة في الاشتراك أو التفعيل
+                  </Link>
+                )}
                 {shouldShowPreviewPlayer && previewLesson ? (
                   <div className="mt-4 space-y-3">
                     <div
@@ -573,6 +618,7 @@ export async function CourseDetailsPage({
                     </div>
                     {hasPlayableVideo(previewLesson) ? (
                       <BunnyVideoPlayer
+                        key={previewLesson.id}
                         lessonId={previewLesson.id}
                         title={previewLesson.title}
                         posterUrl={course.thumbnail_url}
@@ -585,6 +631,7 @@ export async function CourseDetailsPage({
                         watermarkName={viewerName}
                         watermarkEmail={viewerEmail}
                         initialStatus={previewVideoStatus}
+                        shareAssistantContext={showAssistant}
                       />
                     ) : null}
                   </div>

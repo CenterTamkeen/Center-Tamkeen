@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { getCurrentUserProfile, getRoleHomePath } from "@/lib/auth/roles";
 import { ThemeToggle } from "@/components/site/theme-toggle";
+import { StudentAssistantLauncher } from "@/components/student/student-assistant-launcher";
+import { assistantsEnabled } from "@/lib/assistant/config";
 
 import { DashboardAccountMenu } from "./dashboard-account-menu";
 
@@ -104,6 +106,9 @@ export async function DashboardShell({
 
         {children}
       </section>
+      {userRole === "student" && assistantsEnabled() && (
+        <StudentAssistantLauncher />
+      )}
     </main>
   );
 }

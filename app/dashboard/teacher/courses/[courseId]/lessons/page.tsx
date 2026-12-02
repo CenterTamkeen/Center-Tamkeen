@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CurriculumSourceEditor } from "@/components/teacher/curriculum-source-editor";
 import { LessonManager } from "@/components/teacher/lesson-manager";
+import { assistantsEnabled } from "@/lib/assistant/config";
 import { requireRole } from "@/lib/auth/roles";
 import {
   getCurrentTeacher,
@@ -50,6 +52,12 @@ export default async function CourseLessonsPage({ params }: LessonsPageProps) {
           رجوع للكورسات
         </Link>
       </div>
+      {assistantsEnabled() && (
+        <CurriculumSourceEditor
+          courseId={course.id}
+          lessons={lessons.map(({ id, title }) => ({ id, title }))}
+        />
+      )}
       <LessonManager
         courseId={course.id}
         courseThumbnailUrl={course.thumbnail_url}

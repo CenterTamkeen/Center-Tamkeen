@@ -26,6 +26,19 @@ function StrokeIcon({
   );
 }
 
+export function AssistantRobotIcon({ className }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M12 7V4M2.5 13h2m15 0h2" />
+      <circle cx="12" cy="3" r="1" fill="#f5c518" stroke="#f5c518" />
+      <rect x="4.5" y="7" width="15" height="12" rx="4.5" />
+      <circle cx="9" cy="12" r=".9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r=".9" fill="currentColor" stroke="none" />
+      <path d="M10 15.3c1.1 1 2.9 1 4 0" />
+    </StrokeIcon>
+  );
+}
+
 export function WhatsappIcon({ className }: IconProps) {
   return (
     <svg
