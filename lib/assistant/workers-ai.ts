@@ -9,7 +9,7 @@ const answerSchema = z.object({
   sources: z.array(z.number().int().positive()).max(5),
 });
 
-async function callWorkersAI(path: string, body: object) {
+async function callWorkersAI(path: string, body: object, timeout = 25000) {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !apiToken) {
@@ -26,7 +26,7 @@ async function callWorkersAI(path: string, body: object) {
     body: JSON.stringify(body),
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(timeout),
   });
 
   if (!response.ok) {
@@ -37,10 +37,14 @@ async function callWorkersAI(path: string, body: object) {
 }
 
 export async function embedAssistantText(text: string[]) {
-  const response = await callWorkersAI("v1/embeddings", {
-    model: embeddingModel,
-    input: text,
-  });
+  const response = await callWorkersAI(
+    "v1/embeddings",
+    {
+      model: embeddingModel,
+      input: text,
+    },
+    15000,
+  );
   const { data } = z
     .object({
       data: z.array(
@@ -62,25 +66,31 @@ export async function embedAssistantText(text: string[]) {
   return embeddings.map(({ embedding }) => JSON.stringify(embedding));
 }
 
-export async function generateAssistantAnswer(
+export async function generateAssistantJson(
   instructions: string,
   context: object,
+  maxTokens: number,
+  timeout = 25000,
 ) {
   const model = process.env.CLOUDFLARE_AI_CHAT_MODEL || defaultChatModel;
-  const response = await callWorkersAI("v1/chat/completions", {
-    model,
-    stream: false,
-    temperature: 0.2,
-    max_tokens: 750,
-    response_format: { type: "json_object" },
-    messages: [
-      {
-        role: "system",
-        content: `${instructions}\nأرجع JSON فقط بالشكل {"answer":"نص الإجابة","sources":[1]}.`,
-      },
-      { role: "user", content: JSON.stringify(context) },
-    ],
-  });
+  const response = await callWorkersAI(
+    "v1/chat/completions",
+    {
+      model,
+      stream: false,
+      temperature: 0.2,
+      max_tokens: maxTokens,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: instructions,
+        },
+        { role: "user", content: JSON.stringify(context) },
+      ],
+    },
+    timeout,
+  );
 
   const { choices } = z
     .object({
@@ -90,6 +100,18 @@ export async function generateAssistantAnswer(
     })
     .parse(response);
 
-  const answer = choices[0].message.content.trim();
-  return answerSchema.parse(JSON.parse(answer));
+  return JSON.parse(choices[0].message.content.trim()) as unknown;
+}
+
+export async function generateAssistantAnswer(
+  instructions: string,
+  context: object,
+) {
+  return answerSchema.parse(
+    await generateAssistantJson(
+      `${instructions}\nأرجع JSON فقط بالشكل {"answer":"نص الإجابة","sources":[1]}.`,
+      context,
+      750,
+    ),
+  );
 }

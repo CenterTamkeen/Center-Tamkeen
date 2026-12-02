@@ -11,17 +11,15 @@ import {
 } from "@/components/student/assistant-playback-context";
 import { AssistantRobotIcon } from "@/components/ui/icons";
 import {
+  assistantHref,
   assistantPageLabels,
   assistantPlaybackLabels,
   type AssistantCourseContext,
-  type AssistantCourseOptions,
-  type AssistantMode,
   type AssistantPage,
+  type AssistantWelcome,
 } from "@/lib/assistant/contracts";
 
 import styles from "./student-assistant.module.css";
-
-const assistantHref = "/dashboard/student/assistant";
 
 function pageFromPath(pathname: string): AssistantPage {
   if (pathname === "/") return "home";
@@ -72,8 +70,7 @@ function AssistantDock({
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [openedOnce, setOpenedOnce] = useState(false);
-  const [mode, setMode] = useState<AssistantMode>("support");
-  const [options, setOptions] = useState<AssistantCourseOptions | null>(null);
+  const [welcome, setWelcome] = useState<AssistantWelcome | null>(null);
   const [error, setError] = useState("");
   const courseId = courseContext?.course.id;
   const lessonId = courseContext?.lesson?.id;
@@ -95,17 +92,15 @@ function AssistantDock({
         setError(result.error ?? "تعذّر تحميل المساعد.");
         return;
       }
-      setOptions(result);
+      setWelcome(result);
     } catch {
       setError("الاتصال انقطع. حاول مرة تانية.");
     }
   }
 
-  const courses = options?.[mode] ?? [];
   const initialCourse =
-    courses.find((course) => course.id === courseId)?.id ??
-    (mode === "curriculum" && courses.length === 1 ? courses[0].id : "");
-  const params = new URLSearchParams({ mode });
+    welcome?.support.find((course) => course.id === courseId)?.id ?? "";
+  const params = new URLSearchParams();
   if (initialCourse) params.set("course", initialCourse);
   if (initialCourse && initialCourse === courseId && lessonId)
     params.set("lesson", lessonId);
@@ -124,7 +119,7 @@ function AssistantDock({
           dialog.current?.showModal();
           setOpen(true);
           setOpenedOnce(true);
-          if (!guest && !options && !open) void loadOptions();
+          if (!guest && !welcome && !open) void loadOptions();
         }}
         className={`${styles.launcher} fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] z-40 grid size-14 place-items-center rounded-full border border-white/25 bg-[#0b4b41] text-white shadow-[0_8px_25px_#083a3260] outline-offset-4 hover:bg-[#0e5f52] focus-visible:outline-2 focus-visible:outline-[#b58b00] sm:bottom-6 sm:left-6 sm:size-16`}
       >
@@ -181,8 +176,8 @@ function AssistantDock({
           </div>
         ) : (
           <>
-            <div className="border-border space-y-3 border-b px-4 py-3">
-              {courseContext && (
+            {courseContext && (
+              <div className="border-border border-b px-4 py-3">
                 <div className="bg-primary-50 rounded-xl px-3 py-2 text-xs leading-6">
                   <p className="font-bold">{courseContext.course.title}</p>
                   {courseContext.lesson && <p>{courseContext.lesson.title}</p>}
@@ -192,35 +187,12 @@ function AssistantDock({
                     </p>
                   )}
                 </div>
-              )}
-              <div
-                aria-label="نوع المساعدة"
-                role="group"
-                className="grid grid-cols-2 gap-2"
-              >
-                {(
-                  [
-                    ["support", "خدمة العملاء"],
-                    ["curriculum", "اسأل عن المنهج"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={mode === value}
-                    onClick={() => setMode(value)}
-                    className={`focus-visible:outline-primary rounded-xl border px-2 py-2 text-sm font-bold focus-visible:outline-2 motion-safe:transition-colors ${mode === value ? "border-primary bg-primary-50 text-primary-700" : "border-border hover:bg-primary-50"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
               </div>
-            </div>
-            {options ? (
+            )}
+            {welcome ? (
               <StudentAssistantChat
-                key={mode}
-                mode={mode}
-                courses={courses}
+                mode="auto"
+                welcome={welcome}
                 initialCourse={initialCourse}
                 initialLesson={
                   initialCourse === courseId ? lessonId : undefined
@@ -251,9 +223,10 @@ function AssistantDock({
               </p>
             )}
             <footer className="border-border text-foreground/75 flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs">
-              <span>سياق الصفحة بيتشارك وقت إرسال السؤال.</span>
               <Link
-                href={`${assistantHref}?${params}`}
+                href={
+                  params.size ? `${assistantHref}?${params}` : assistantHref
+                }
                 className="text-primary-700 font-bold underline"
               >
                 افتح الصفحة الكاملة

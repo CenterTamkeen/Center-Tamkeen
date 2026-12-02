@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getLessonCompletion } from "@/lib/student/progress";
 
 type StudentDashboardCourse = {
   id: string;
@@ -119,16 +120,9 @@ export async function getStudentDashboard(profileId: string) {
   const coursesWithProgress = courses.map((item) => {
     const lessonCount = item.course.lessons?.length ?? 0;
     const completedLessons = progressByCourse.get(item.course.id)?.size ?? 0;
-    const progressPercent =
-      lessonCount > 0 ? Math.round((completedLessons / lessonCount) * 100) : 0;
-
     return {
       ...item,
-      progress: {
-        lessonCount,
-        completedLessons,
-        progressPercent,
-      },
+      progress: getLessonCompletion(lessonCount, completedLessons),
     };
   });
 

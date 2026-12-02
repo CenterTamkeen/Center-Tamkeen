@@ -7,6 +7,28 @@
   opacity: 0;
 }
 
+.progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  background: var(--border);
+  color: var(--primary-600);
+}
+
+.progress::-webkit-progress-bar {
+  background: var(--border);
+}
+
+.progress::-webkit-progress-value {
+  border-radius: inherit;
+  background: var(--primary-600);
+}
+
+.progress::-moz-progress-bar {
+  border-radius: inherit;
+  background: var(--primary-600);
+}
+
 .launcher:is(:hover, :focus-visible, [data-guest-hint]) .hint {
   visibility: visible;
   opacity: 1;

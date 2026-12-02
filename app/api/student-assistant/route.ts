@@ -1,23 +1,47 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import {
+  curriculumChoiceReply,
+  replyWithAccountActions,
+  replyWithCourseChoices,
+  replyWithStudyPlan,
+} from "@/lib/assistant/account";
 import { assistantsEnabled } from "@/lib/assistant/config";
 import {
+  assistantModes,
   assistantPages,
   assistantPlaybackStates,
   assistantQuestionLimit,
+  assistantTasks,
+  type AssistantReply,
+  type AssistantTask,
 } from "@/lib/assistant/contracts";
 import { answerCurriculum } from "@/lib/assistant/curriculum";
-import { getAssistantCourseOptions } from "@/lib/assistant/student-courses";
-import { answerSupport } from "@/lib/assistant/support";
+import {
+  planAssistantQuestion,
+  redactAssistantQuestion,
+} from "@/lib/assistant/planner";
+import {
+  assistantWelcome,
+  getAssistantCourses,
+  getAssistantStudyPlan,
+  type AssistantStudyPlan,
+} from "@/lib/assistant/student-courses";
+import {
+  answerStudentQuestion,
+  replyWithCourseSupport,
+} from "@/lib/assistant/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
 const requestSchema = z.object({
-  mode: z.enum(["support", "curriculum"]),
+  mode: z.enum(assistantModes).default("auto"),
+  task: z.enum(assistantTasks).optional(),
   courseId: z.uuid().optional(),
+  previousCourseId: z.uuid().optional(),
   lessonId: z.uuid().optional(),
   context: z
     .object({
@@ -31,8 +55,50 @@ const requestSchema = z.object({
     .max(3),
 });
 
+function json<T>(data: T, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
 function fail(error: string, status: number) {
-  return NextResponse.json({ error }, { status });
+  return json({ error }, status);
+}
+
+function mergeReplies(replies: AssistantReply[]): AssistantReply {
+  if (replies.length === 1) return replies[0];
+  return {
+    answer: replies.map((reply) => reply.answer).join("\n\n"),
+    accountStatus: replies.find((reply) => reply.accountStatus)?.accountStatus,
+    courseId: replies.find((reply) => reply.courseId)?.courseId,
+    links: [
+      ...new Map(
+        replies.flatMap((reply) =>
+          (reply.links ?? []).map((link) => [link.href, link] as const),
+        ),
+      ).values(),
+    ],
+    prompts: [
+      ...new Map(
+        replies.flatMap((reply) =>
+          (reply.prompts ?? []).map(
+            (prompt) => [`${prompt.task}:${prompt.courseId}`, prompt] as const,
+          ),
+        ),
+      ).values(),
+    ],
+    courses: [
+      ...new Map(
+        replies
+          .flatMap((reply) => reply.courses ?? [])
+          .sort(
+            (a, b) => Number(Boolean(a.progress)) - Number(Boolean(b.progress)),
+          )
+          .map((card) => [card.id, card] as const),
+      ).values(),
+    ],
+  };
 }
 
 async function getAssistantStudent() {
@@ -44,7 +110,11 @@ async function getAssistantStudent() {
     return { error: fail("سجّل الدخول بحساب طالب عشان تستخدم المساعد.", 401) };
 
   const [profile, student] = await Promise.all([
-    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("role, full_name")
+      .eq("id", user.id)
+      .maybeSingle(),
     supabase
       .from("students")
       .select("id")
@@ -56,7 +126,12 @@ async function getAssistantStudent() {
     return { error: fail("مساعد تمكين متاح لحسابات الطلاب.", 403) };
   }
 
-  return { supabase, profileId: user.id, studentId: student.data.id };
+  return {
+    supabase,
+    profileId: user.id,
+    studentId: student.data.id,
+    fullName: profile.data.full_name,
+  };
 }
 
 export async function GET(request: Request) {
@@ -67,14 +142,12 @@ export async function GET(request: Request) {
   try {
     const student = await getAssistantStudent();
     if (student.error) return student.error;
-    return NextResponse.json(
-      await getAssistantCourseOptions(
-        student.supabase,
-        student.studentId,
-        currentCourse,
-      ),
-      { headers: { "Cache-Control": "private, no-store" } },
+    const courses = await getAssistantCourses(
+      student.supabase,
+      student.studentId,
+      currentCourse,
     );
+    return json(assistantWelcome(student.fullName, courses));
   } catch {
     return fail("تعذّر تحميل كورساتك. جرّب مرة تانية.", 503);
   }
@@ -89,11 +162,19 @@ export async function POST(request: Request) {
   if (!payload.success)
     return fail("راجع السؤال أو اختار الكورس من القائمة.", 400);
 
-  const { mode, courseId, lessonId, questions, context } = payload.data;
+  const {
+    mode,
+    task,
+    courseId,
+    previousCourseId,
+    lessonId,
+    questions,
+    context,
+  } = payload.data;
   try {
     const student = await getAssistantStudent();
     if (student.error) return student.error;
-    const { supabase, studentId, profileId } = student;
+    const { supabase, studentId, profileId, fullName } = student;
 
     const assistantDb = createAdminClient();
     const quota = await assistantDb.rpc("assistant_consume_request", {
@@ -103,51 +184,150 @@ export async function POST(request: Request) {
     if (!quota.data)
       return fail("بعت أسئلة كتير في وقت قصير. استنى دقيقة وجرّب تاني.", 429);
 
-    if (mode === "support") {
-      return NextResponse.json(
-        await answerSupport(
-          supabase,
+    const courses = await getAssistantCourses(supabase, studentId, courseId);
+    const findCourse = (id?: string) =>
+      courses.support.find((course) => course.id === id);
+    const currentCourse = findCourse(courseId);
+    const previousCourse = findCourse(previousCourseId);
+    if (task && courseId && !currentCourse)
+      return fail("الكورس غير متاح لحسابك.", 403);
+    if (
+      (task === "curriculum" || mode === "curriculum") &&
+      courseId &&
+      !courses.curriculum.some(({ id }) => id === courseId)
+    ) {
+      return fail("الكورس غير متاح لحسابك.", 403);
+    }
+
+    const plan = await planAssistantQuestion({
+      questions,
+      courses: courses.support,
+      mode,
+      currentCourseId: currentCourse?.id,
+      previousCourseId: previousCourse?.id,
+      task,
+    });
+    const course = findCourse(plan.courseId);
+    let studyPromise: Promise<AssistantStudyPlan | null> | undefined;
+    const readStudy = () =>
+      (studyPromise ??= getAssistantStudyPlan(
+        supabase,
+        studentId,
+        courses.curriculum,
+      ).catch(() => null));
+
+    async function handleTask(intent: AssistantTask): Promise<AssistantReply> {
+      const accountReply = replyWithAccountActions(
+        intent,
+        fullName,
+        courses.curriculum,
+      );
+      if (accountReply) return accountReply;
+
+      if (intent === "progress" || intent === "resume") {
+        const study = await readStudy();
+        return study
+          ? replyWithStudyPlan(study, course, intent === "resume")
+          : {
+              answer: "تعذّر تحميل تقدّمك دلوقتي. جرّب مرة تانية.",
+            };
+      }
+
+      if (intent === "curriculum") {
+        const target =
+          course ??
+          currentCourse ??
+          (courses.curriculum.length === 1 ? courses.curriculum[0] : undefined);
+        if (!target || !courses.curriculum.some(({ id }) => id === target.id)) {
+          return curriculumChoiceReply(courses.curriculum, questions.at(-1)!);
+        }
+        const [lesson, study] = await Promise.all([
+          lessonId && target.id === courseId
+            ? supabase
+                .from("lessons")
+                .select("title")
+                .eq("id", lessonId)
+                .eq("course_id", target.id)
+                .maybeSingle()
+            : null,
+          readStudy(),
+        ]);
+        if (lesson?.error) throw lesson.error;
+        const reply = await answerCurriculum(
+          assistantDb,
           studentId,
-          questions,
-          courseId,
-          lessonId,
-          context,
-        ),
+          target,
+          questions.map(redactAssistantQuestion),
+          lesson?.data?.title,
+          {
+            fullName,
+            progress: study?.find(({ id }) => id === target.id)?.progress,
+          },
+        );
+        return { ...reply, courseId: target.id };
+      }
+
+      const selected =
+        course ??
+        currentCourse ??
+        (intent === "playback" && courses.curriculum.length === 1
+          ? courses.curriculum[0]
+          : undefined);
+      if (
+        !selected &&
+        (intent === "status" || intent === "playback") &&
+        courses.support.length
+      ) {
+        return replyWithCourseChoices(
+          "اختار الكورس عشان أراجع حالته في حسابك.",
+          intent,
+          courses.support,
+          questions.at(-1),
+        );
+      }
+      return replyWithCourseSupport(
+        supabase,
+        studentId,
+        selected?.id,
+        selected && selected.id === courseId ? lessonId : undefined,
+        intent === "status" || intent === "playback" ? intent : "support",
       );
     }
 
-    if (!courseId) return fail("اختار الكورس الأول.", 400);
-    const [access, course] = await Promise.all([
-      supabase.rpc("can_access_course", { course_uuid: courseId }),
-      supabase
-        .from("courses")
-        .select("id, teacher:teachers(slug)")
-        .eq("id", courseId)
-        .maybeSingle(),
-    ]);
-    if (access.error || course.error) throw access.error ?? course.error;
-    if (!access.data || !course.data)
-      return fail("الكورس غير متاح لحسابك.", 403);
+    const curriculumIncluded = plan.tasks.includes("curriculum");
+    const accountTasks = plan.tasks.filter((intent) => intent !== "curriculum");
+    async function answerAccount() {
+      const fallbacks = Promise.all(accountTasks.map(handleTask));
+      const useModel = !task || task === "support" || task === "playback";
+      const [replies, study] = await Promise.all([
+        fallbacks,
+        useModel ? readStudy() : null,
+      ]);
+      const fallback = mergeReplies(replies);
+      if (!useModel) return fallback;
 
-    const lesson = lessonId
-      ? await supabase
-          .from("lessons")
-          .select("title")
-          .eq("id", lessonId)
-          .eq("course_id", courseId)
-          .maybeSingle()
-      : null;
-    if (lesson?.error) throw lesson.error;
-
-    return NextResponse.json(
-      await answerCurriculum(
-        assistantDb,
-        studentId,
-        course.data,
+      return answerStudentQuestion({
         questions,
-        lesson?.data?.title,
-      ),
-    );
+        tasks: accountTasks,
+        fullName,
+        courses: courses.curriculum,
+        study,
+        fallback,
+        selectedCourse: course ?? currentCourse,
+        previousCourse,
+        context:
+          course && currentCourse?.id !== course.id && context
+            ? { page: context.page }
+            : context,
+        curriculumIncluded,
+      });
+    }
+
+    const replies = await Promise.all([
+      accountTasks.length ? answerAccount() : null,
+      curriculumIncluded ? handleTask("curriculum") : null,
+    ]);
+    return json(mergeReplies(replies.filter((reply) => reply !== null)));
   } catch (error) {
     const code =
       error instanceof Error

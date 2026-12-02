@@ -790,6 +790,7 @@ export function ProfileForm({
       </form>
       {!isTeacher ? (
         <form
+          id="change-password"
           action={passwordFormAction}
           className="mt-6 space-y-5 border-t pt-6"
           style={{ borderColor: "rgb(208 227 218 / 0.6)" }}

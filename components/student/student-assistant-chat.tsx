@@ -5,38 +5,30 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import {
   assistantQuestionLimit,
-  type AssistantCourseOption,
   type AssistantMode,
   type AssistantPageContext,
+  type AssistantPrompt,
   type AssistantReply,
+  type AssistantWelcome,
 } from "@/lib/assistant/contracts";
 
 import styles from "./student-assistant.module.css";
 
 type Exchange = { question: string; reply: AssistantReply };
 
-const prompts = {
-  support: [
-    "ليه الكورس مش ظاهر عندي؟",
-    "الفيديو مش بيفتح، أعمل إيه؟",
-    "إزاي أفعّل الكورس؟",
-  ],
-  curriculum: [
-    "ممكن تشرحلي الفكرة الأساسية في الدرس؟",
-    "إزاي أطبّق اللي اتشرح في الدرس؟",
-  ],
-};
+const actionClass =
+  "border-border bg-surface text-primary-700 hover:bg-primary-50 focus-visible:outline-primary inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-start text-sm font-bold leading-5 focus-visible:outline-2 disabled:opacity-60";
 
 export function StudentAssistantChat({
   mode,
-  courses,
+  welcome,
   initialCourse,
   initialLesson,
   context,
   compact = false,
 }: {
   mode: AssistantMode;
-  courses: AssistantCourseOption[];
+  welcome: AssistantWelcome;
   initialCourse: string;
   initialLesson?: string;
   context?: AssistantPageContext;
@@ -49,21 +41,80 @@ export function StudentAssistantChat({
   const [thread, setThread] = useState<Exchange[]>([]);
   const [error, setError] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState("");
+  const sending = useRef(false);
   const transcript = useRef<HTMLDivElement>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
-  const isCurriculum = mode === "curriculum";
-  const needsCourse = isCurriculum && !courseId;
   const isPending = Boolean(pendingQuestion);
+  const activeCount = welcome.curriculum.length;
+  const activeCourse = welcome.curriculum.some(
+    (course) => course.id === courseId,
+  );
+  const starters: AssistantPrompt[] = [];
+  if (mode === "curriculum" || (activeCourse && lessonId)) {
+    starters.push({
+      label: lessonId ? "اشرح الحصة دي" : "اسأل عن الدرس",
+      question: lessonId ? "ممكن تشرحلي الفكرة الأساسية في الحصة دي؟" : "",
+      task: "curriculum",
+      courseId: courseId || undefined,
+    });
+  }
+  if (context?.page === "lesson" && courseId) {
+    starters.push({
+      label: "راجع تشغيل الحصة",
+      question: "ممكن تراجع تشغيل الحصة دي؟",
+      task: "playback",
+      courseId,
+    });
+  }
+  if (courseId && !activeCourse) {
+    starters.push({
+      label: "راجع حالة الكورس",
+      question: "إيه حالة الكورس ده في حسابي؟",
+      task: "status",
+      courseId,
+    });
+  }
+  starters.push({
+    label: "اشتراكاتي",
+    question: "أنا مشترك في كام كورس؟",
+    task: "subscriptions",
+  });
+  if (activeCount) {
+    starters.push({
+      label: "تقدّمي",
+      question: "إيه نسبة تقدّمي؟",
+      task: "progress",
+      courseId: activeCourse ? courseId : undefined,
+    });
+    starters.push({
+      label: "كمّل مذاكرتي",
+      question: "أكمّل مذاكرتي منين؟",
+      task: "resume",
+      courseId: activeCourse ? courseId : undefined,
+    });
+  } else {
+    starters.push({
+      label: "فعّل كورس",
+      question: "إزاي أفعّل كورس بكود؟",
+      task: "activation",
+    });
+  }
 
   useEffect(() => {
     if (transcript.current)
       transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [thread, pendingQuestion]);
 
-  async function sendQuestion(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const question = draft.trim();
-    if (!question || isPending || needsCourse) return;
+    void sendQuestion(draft);
+  }
+
+  async function sendQuestion(text: string, prompt?: AssistantPrompt) {
+    const question = text.trim();
+    if (!question || sending.current) return;
+    const requestedCourse = prompt ? prompt.courseId : courseId;
+    sending.current = true;
 
     setError("");
     setPendingQuestion(question);
@@ -74,9 +125,13 @@ export function StudentAssistantChat({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode,
-          courseId: courseId || undefined,
-          lessonId,
-          context: initialCourse === courseId ? context : undefined,
+          task: prompt?.task,
+          courseId: requestedCourse || undefined,
+          previousCourseId: thread.findLast(({ reply }) => reply.courseId)
+            ?.reply.courseId,
+          lessonId:
+            requestedCourse === initialCourse ? initialLesson : undefined,
+          context: requestedCourse === initialCourse ? context : undefined,
           questions: [
             ...thread.slice(-2).map((exchange) => exchange.question),
             question,
@@ -94,8 +149,29 @@ export function StudentAssistantChat({
       setError("الاتصال انقطع. جرّب تبعت السؤال مرة تانية.");
       setDraft(question);
     } finally {
+      sending.current = false;
       setPendingQuestion("");
     }
+  }
+
+  function promptButton(prompt: AssistantPrompt) {
+    return (
+      <button
+        key={`${prompt.task}:${prompt.courseId}:${prompt.label}`}
+        type="button"
+        disabled={isPending}
+        onClick={() => {
+          if (prompt.question) void sendQuestion(prompt.question, prompt);
+          else {
+            setDraft("اشرح لي درس ");
+            questionInput.current?.focus();
+          }
+        }}
+        className={actionClass}
+      >
+        {prompt.label}
+      </button>
+    );
   }
 
   return (
@@ -106,39 +182,30 @@ export function StudentAssistantChat({
         className={`border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 ${compact ? "" : "sm:px-6"}`}
       >
         <label
-          className="flex min-w-0 flex-wrap items-center gap-2 font-bold"
+          className="flex max-w-full min-w-0 flex-wrap items-center gap-2 font-bold"
           htmlFor={`${id}-course`}
         >
-          الكورس
+          سياق الكورس
           <select
             id={`${id}-course`}
             value={courseId}
             disabled={isPending}
             onChange={(event) => {
               setCourseId(event.target.value);
-              setThread([]);
               setError("");
             }}
             className="border-border bg-background focus-visible:outline-primary max-w-full rounded-xl border px-3 py-2 text-sm font-medium focus-visible:outline-2 sm:max-w-sm"
           >
-            <option value="">
-              {isCurriculum ? "اختار كورس من اشتراكاتك" : "مساعدة عامة"}
-            </option>
-            {courses.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.title}
-              </option>
-            ))}
+            <option value="">كل الحساب</option>
+            {(mode === "curriculum" ? welcome.curriculum : welcome.support).map(
+              (course) => (
+                <option key={course.id} value={course.id}>
+                  {course.title}
+                </option>
+              ),
+            )}
           </select>
         </label>
-        {!isCurriculum && !compact && (
-          <Link
-            href="/contact"
-            className="text-primary-700 text-sm font-bold underline-offset-4 hover:underline"
-          >
-            كلم فريق الدعم
-          </Link>
-        )}
       </div>
 
       <div
@@ -149,35 +216,17 @@ export function StudentAssistantChat({
       >
         {!thread.length && !isPending && (
           <div className="max-w-2xl">
-            <h2 className="text-lg font-black">
-              {isCurriculum
-                ? "محتاج تفهم جزء من حصة؟"
-                : "إيه المشكلة اللي قابلتك؟"}
+            <h2 className="text-lg font-black break-words">
+              أهلًا يا <bdi>{welcome.fullName.trim().split(/\s+/)[0]}</bdi>
             </h2>
             <p className="text-foreground/75 mt-1 text-sm leading-7">
-              {isCurriculum
-                ? courses.length
-                  ? "اختار الكورس واذكر اسم الدرس أو الموضوع عشان تلاقي الشرح ومصدره."
-                  : "اشترك في كورس عشان تسأل المساعد عن الدروس المتاحة فيه."
-                : "اختار الكورس لو المشكلة في التفعيل أو المشاهدات، واكتب تفاصيلها هنا."}
+              {activeCount
+                ? `عندك ${activeCount.toLocaleString("ar-EG")} كورس متاح. اسألني عن حسابك أو دروسك.`
+                : "اسألني عن حسابك أو عن تفعيل أول كورس."}
             </p>
-            {!needsCourse && (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {prompts[mode].map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => {
-                      setDraft(prompt);
-                      questionInput.current?.focus();
-                    }}
-                    className="border-border bg-surface text-primary-700 hover:bg-primary-50 focus-visible:outline-primary rounded-xl border px-3 py-2 text-sm font-semibold focus-visible:outline-2"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {starters.map(promptButton)}
+            </div>
           </div>
         )}
         {thread.map(({ question, reply }, index) => (
@@ -204,19 +253,73 @@ export function StudentAssistantChat({
               >
                 {reply.answer}
               </p>
+              {!!reply.courses?.length && (
+                <ul className="mt-3 space-y-2">
+                  {reply.courses.map(({ id, title, href, progress }) => (
+                    <li
+                      key={id}
+                      className="border-border bg-background/60 rounded-xl border p-3"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                        <Link
+                          href={href}
+                          className="text-primary-700 text-sm font-bold break-words underline-offset-4 hover:underline"
+                        >
+                          {title}
+                        </Link>
+                        {progress && progress.lessonCount > 0 && (
+                          <span className="text-primary-700 text-sm font-black tabular-nums">
+                            {progress.progressPercent.toLocaleString("ar-EG")}٪
+                          </span>
+                        )}
+                      </div>
+                      {progress && progress.lessonCount > 0 && (
+                        <div className="mt-2">
+                          <progress
+                            aria-label={`التقدّم في ${title}`}
+                            value={progress.completedLessons}
+                            max={progress.lessonCount}
+                            className={`${styles.progress} block h-1.5 w-full rounded-full`}
+                          />
+                          <p className="text-foreground/70 mt-1 text-xs">
+                            {progress.completedLessons.toLocaleString("ar-EG")}{" "}
+                            من {progress.lessonCount.toLocaleString("ar-EG")}{" "}
+                            حصة
+                          </p>
+                        </div>
+                      )}
+                      {progress?.lessonCount === 0 && (
+                        <p className="text-foreground/70 mt-1 text-xs">
+                          لسه مفيش حصص
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {!!reply.links?.length && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {reply.links.map((link) => (
                     <Link
                       key={link.href}
                       href={link.href}
-                      className="border-border text-primary-700 hover:bg-primary-50 focus-visible:outline-primary rounded-lg border px-2.5 py-1.5 text-sm font-bold focus-visible:outline-2"
+                      className={actionClass}
                     >
-                      {isCurriculum ? `المصدر · ${link.label}` : link.label}
+                      {link.source ? `المصدر · ${link.label}` : link.label}
                     </Link>
                   ))}
                 </div>
               )}
+              {index === thread.length - 1 &&
+                !isPending &&
+                !!reply.prompts?.length && (
+                  <div
+                    className="mt-3 flex flex-wrap gap-2"
+                    aria-label="متابعة السؤال"
+                  >
+                    {reply.prompts.map(promptButton)}
+                  </div>
+                )}
             </div>
           </div>
         ))}
@@ -229,7 +332,7 @@ export function StudentAssistantChat({
               className="text-primary-700 flex items-center gap-2 text-sm font-bold"
               role="status"
             >
-              {isCurriculum ? "بيدوّر في محتوى الكورس" : "بيراجع سؤالك"}
+              بيراجع سؤالك
               <span aria-hidden="true" className="flex gap-1">
                 {[0, 1, 2].map((dot) => (
                   <span
@@ -244,7 +347,7 @@ export function StudentAssistantChat({
       </div>
 
       <form
-        onSubmit={sendQuestion}
+        onSubmit={handleSubmit}
         className="border-border border-t p-4 sm:p-5"
       >
         <label className="sr-only" htmlFor={`${id}-question`}>
@@ -256,25 +359,23 @@ export function StudentAssistantChat({
             id={`${id}-question`}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder={needsCourse ? "اختار الكورس الأول" : "اكتب سؤالك هنا…"}
+            placeholder="اكتب سؤالك هنا…"
             maxLength={assistantQuestionLimit}
-            disabled={needsCourse || isPending}
+            disabled={isPending}
             rows={2}
             className="border-border bg-background focus-visible:outline-primary min-w-0 flex-1 resize-y rounded-xl border px-3 py-2 text-sm leading-6 focus-visible:outline-2 disabled:opacity-60"
           />
           <button
             type="submit"
-            disabled={needsCourse || isPending || !draft.trim()}
+            disabled={isPending || !draft.trim()}
             className="btn-primary shrink-0 px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             إرسال
           </button>
         </div>
-        {!isCurriculum && (
-          <p className="text-foreground/65 mt-2 text-xs">
-            خلي أكواد التفعيل وكلمات المرور خارج المحادثة.
-          </p>
-        )}
+        <p className="text-foreground/65 mt-2 text-xs">
+          خلي أكواد التفعيل وكلمات المرور خارج المحادثة.
+        </p>
         {error && (
           <p role="alert" className="text-danger mt-2 text-sm font-semibold">
             {error}

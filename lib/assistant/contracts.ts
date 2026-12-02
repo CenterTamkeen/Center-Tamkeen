@@ -1,7 +1,23 @@
 export const assistantQuestionLimit = 1200;
 export const curriculumTextLimit = 24000;
 
-export type AssistantMode = "support" | "curriculum";
+export const assistantModes = ["auto", "support", "curriculum"] as const;
+export type AssistantMode = (typeof assistantModes)[number];
+
+export const assistantTasks = [
+  "profile",
+  "subscriptions",
+  "progress",
+  "resume",
+  "status",
+  "playback",
+  "activation",
+  "password",
+  "contact",
+  "curriculum",
+  "support",
+] as const;
+export type AssistantTask = (typeof assistantTasks)[number];
 
 export const assistantPages = [
   "home",
@@ -31,10 +47,14 @@ export type AssistantPageContext = {
 };
 
 export type AssistantCourseOption = { id: string; title: string };
-export type AssistantCourseOptions = Record<
-  AssistantMode,
-  AssistantCourseOption[]
->;
+export type AssistantCourseOptions = {
+  support: AssistantCourseOption[];
+  curriculum: AssistantCourseOption[];
+};
+
+export type AssistantWelcome = AssistantCourseOptions & { fullName: string };
+
+export const assistantHref = "/dashboard/student/assistant";
 
 export type AssistantCourseContext = {
   course: AssistantCourseOption;
@@ -60,10 +80,34 @@ export const assistantPlaybackLabels: Record<AssistantPlayback, string> = {
   unavailable: "المشغل واجه مشكلة في فتح الفيديو",
 };
 
-export type AssistantLink = { label: string; href: string };
+export type AssistantLink = { label: string; href: string; source?: boolean };
+
+export type AssistantPrompt = {
+  label: string;
+  question: string;
+  task?: AssistantTask;
+  courseId?: string;
+};
+
+export type AssistantProgress = {
+  lessonCount: number;
+  completedLessons: number;
+  progressPercent: number;
+};
+
+export type AssistantCourseCard = {
+  id: string;
+  title: string;
+  href: string;
+  progress?: AssistantProgress;
+  nextLesson?: { title: string; href: string };
+};
 
 export type AssistantReply = {
   answer: string;
   links?: AssistantLink[];
   accountStatus?: string;
+  prompts?: AssistantPrompt[];
+  courses?: AssistantCourseCard[];
+  courseId?: string;
 };

@@ -113,23 +113,15 @@ export default async function StudentDashboardPage() {
           <div>
             <h2 className="text-lg font-black">مساعد تمكين</h2>
             <p className="text-foreground/70 mt-1 text-sm">
-              اسأل عن مشكلة في حسابك أو عن درس في كورساتك.
+              راجع اشتراكاتك وتقدّمك، كمّل آخر حصة، أو اسأل عن درس في كورساتك.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/dashboard/student/assistant"
-              className="btn-secondary px-4 py-2 text-sm"
-            >
-              خدمة العملاء
-            </Link>
-            <Link
-              href="/dashboard/student/assistant?mode=curriculum"
-              className="btn-primary px-4 py-2 text-sm"
-            >
-              اسأل عن المنهج
-            </Link>
-          </div>
+          <Link
+            href="/dashboard/student/assistant"
+            className="btn-primary px-4 py-2 text-sm"
+          >
+            افتح المساعد
+          </Link>
         </section>
       )}
       <section className="grid gap-4 md:grid-cols-3">

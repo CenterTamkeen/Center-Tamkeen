@@ -24,6 +24,7 @@ import {
   getCurrentStudentEnrollmentCourseIds,
 } from "@/lib/storefront/data";
 import { buildCourseHref } from "@/lib/storefront/links";
+import { hasPlayableVideo } from "@/lib/storefront/lessons";
 import { gradeLabels, sectionLabels } from "@/lib/validations/auth";
 import { absoluteUrl } from "@/lib/seo";
 
@@ -49,10 +50,6 @@ function formatFileSize(bytes: number | null) {
   return `${(bytes / 1024 / 1024).toLocaleString("ar-EG", {
     maximumFractionDigits: 1,
   })} MB`;
-}
-
-function hasPlayableVideo(lesson: LessonWithMaterials) {
-  return Boolean(lesson.bunny_video_id || lesson.youtube_video_id);
 }
 
 export async function generateCourseMetadata(id: string): Promise<Metadata> {
