@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { setAssistantPlayback } from "@/components/student/assistant-playback-context";
+import { YouTubeLessonPlayer } from "@/components/storefront/youtube-lesson-player";
 
 type BunnyVideoStatus = {
   status: number | null;
@@ -71,6 +72,7 @@ export function BunnyVideoPlayer({
   );
   const [progressSaving, setProgressSaving] = useState(false);
   const [progressError, setProgressError] = useState("");
+  const [youTubeFrameLoaded, setYouTubeFrameLoaded] = useState(false);
   const playerRef = useRef<HTMLDivElement | null>(null);
   const startRecordedRef = useRef(initialProgressStatus !== "not_started");
   const [isExpanded, setIsExpanded] = useState(false);
@@ -181,6 +183,12 @@ export function BunnyVideoPlayer({
       void saveProgress("in_progress");
     }
   }
+
+  function handleYouTubeLoad() {
+    setYouTubeFrameLoaded(true);
+    handleIframeLoad();
+  }
+
   async function toggleExpanded() {
     const player = playerRef.current;
 
@@ -212,6 +220,7 @@ export function BunnyVideoPlayer({
     if (
       !hasStarted ||
       !embedUrl ||
+      (provider === "youtube" && !youTubeFrameLoaded) ||
       !courseId ||
       progressStatus === "completed" ||
       !status.isPlayable ||
@@ -239,10 +248,12 @@ export function BunnyVideoPlayer({
     hasStarted,
     embedUrl,
     courseId,
+    provider,
     progressStatus,
     status.isPlayable,
     effectiveDurationSeconds,
     saveProgress,
+    youTubeFrameLoaded,
   ]);
 
   useEffect(() => {
@@ -285,8 +296,9 @@ export function BunnyVideoPlayer({
         setPlaybackLimit(data.playbackLimit ?? null);
         setRemainingPlaybacks(data.remainingPlaybacks ?? null);
 
+        if (data.provider) setProvider(data.provider);
+
         if (data.provider === "youtube") {
-          setProvider("youtube");
           setStatus({
             status: 4,
             isPlayable: true,
@@ -416,60 +428,70 @@ export function BunnyVideoPlayer({
 
   return (
     <div className="space-y-3">
-      <div
-        ref={playerRef}
-        className="video-player-shell relative aspect-video overflow-hidden rounded-xl bg-black"
-      >
-        <iframe
-          src={embedUrl}
+      {provider === "youtube" ? (
+        <YouTubeLessonPlayer
+          key={embedUrl}
+          embedUrl={embedUrl}
           title={title}
-          loading="lazy"
-          className="absolute inset-0 h-full w-full border-0"
-          allow="accelerometer; gyroscope; autoplay; encrypted-media;"
-          onLoad={handleIframeLoad}
+          watermarkText={watermarkText}
+          onLoad={handleYouTubeLoad}
         />
-        <button
-          type="button"
-          onClick={() => void toggleExpanded()}
-          className="video-fullscreen-btn absolute right-[6px] bottom-[2px] z-20 flex h-[48px] w-[48px] items-center justify-center text-white/90 transition-all hover:text-white focus:outline-none"
-          aria-label={isExpanded ? "تصغير الفيديو" : "تكبير الفيديو"}
+      ) : (
+        <div
+          ref={playerRef}
+          className="video-player-shell relative aspect-video overflow-hidden rounded-xl bg-black"
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+          <iframe
+            src={embedUrl}
+            title={title}
+            loading="lazy"
+            className="absolute inset-0 h-full w-full border-0"
+            allow="accelerometer; gyroscope; autoplay; encrypted-media;"
+            onLoad={handleIframeLoad}
+          />
+          <button
+            type="button"
+            onClick={() => void toggleExpanded()}
+            className="video-fullscreen-btn absolute right-[6px] bottom-[2px] z-20 flex h-[48px] w-[48px] items-center justify-center text-white/90 transition-all hover:text-white focus:outline-none"
+            aria-label={isExpanded ? "تصغير الفيديو" : "تكبير الفيديو"}
           >
-            {isExpanded ? (
-              <>
-                <path d="M8 3v5H3" />
-                <path d="M16 3v5h5" />
-                <path d="M8 21v-5H3" />
-                <path d="M16 21v-5h5" />
-              </>
-            ) : (
-              <>
-                <path d="M8 3H3v5" />
-                <path d="M16 3h5v5" />
-                <path d="M8 21H3v-5" />
-                <path d="M16 21h5v-5" />
-              </>
-            )}
-          </svg>
-        </button>
-        {watermarkText ? (
-          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden text-white/25 select-none">
-            <div className="video-watermark rounded-full border border-white/3 bg-black/5 px-3 py-1.5 text-right text-xs leading-5 font-black sm:text-sm">
-              {watermarkText}
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {isExpanded ? (
+                <>
+                  <path d="M8 3v5H3" />
+                  <path d="M16 3v5h5" />
+                  <path d="M8 21v-5H3" />
+                  <path d="M16 21v-5h5" />
+                </>
+              ) : (
+                <>
+                  <path d="M8 3H3v5" />
+                  <path d="M16 3h5v5" />
+                  <path d="M8 21H3v-5" />
+                  <path d="M16 21h5v-5" />
+                </>
+              )}
+            </svg>
+          </button>
+          {watermarkText ? (
+            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden text-white/25 select-none">
+              <div className="video-watermark rounded-full border border-white/3 bg-black/5 px-3 py-1.5 text-right text-xs leading-5 font-black sm:text-sm">
+                {watermarkText}
+              </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      )}
       {courseId ? (
         <div className="border-border/70 bg-surface-muted/55 rounded-xl border px-3 py-2.5">
           <p className="text-foreground/65 text-sm font-bold">

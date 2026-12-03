@@ -55,10 +55,8 @@ export function buildYouTubeEmbedUrl(videoId: string | null | undefined) {
   const params = new URLSearchParams({
     autoplay: "1",
     controls: "0",
-    disablekb: "1",
-    fs: "0",
+    enablejsapi: "1",
     iv_load_policy: "3",
-    modestbranding: "1",
     playsinline: "1",
     rel: "0",
   });
