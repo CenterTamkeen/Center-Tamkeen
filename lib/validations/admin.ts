@@ -1,17 +1,10 @@
 import { z } from "zod";
 
-import { egyptianMobileRegex, passwordRegex } from "@/lib/validations/auth";
-
-const teacherNameSchema = z
-  .string()
-  .trim()
-  .min(1, "اسم المدرس مطلوب.")
-  .refine((value) => value.split(/\s+/).filter(Boolean).length >= 2, {
-    message: "اكتب اسم المدرس ثنائي على الأقل.",
-  })
-  .refine((value) => /^[\p{L}\s]+$/u.test(value), {
-    message: "الاسم يقبل حروف ومسافات فقط بدون أرقام أو رموز.",
-  });
+import {
+  egyptianMobileRegex,
+  passwordRegex,
+  teacherNameSchema,
+} from "@/lib/validations/auth";
 
 export const teacherCreateSchema = z.object({
   fullName: teacherNameSchema,

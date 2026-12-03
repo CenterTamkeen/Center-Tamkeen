@@ -19,6 +19,7 @@ import {
   profileUpdateSchema,
   resetPasswordSchema,
   studentSignUpServerSchema,
+  teacherProfileUpdateSchema,
 } from "@/lib/validations/auth";
 import type { Database } from "@/types/database";
 
@@ -642,7 +643,30 @@ export async function updateProfileAction(
     "grade",
     "section",
   ]);
-  const parsed = profileUpdateSchema.safeParse({
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (!profile) {
+    return failure("تعذر تحميل ملف الصلاحيات.", undefined, values);
+  }
+
+  const schema =
+    profile.role === "teacher"
+      ? teacherProfileUpdateSchema
+      : profileUpdateSchema;
+  const parsed = schema.safeParse({
     fullName: getString(formData, "fullName"),
     phone: getString(formData, "phone"),
     teacherSubject: getOptionalString(formData, "teacherSubject"),
@@ -663,25 +687,6 @@ export async function updateProfileAction(
       fieldErrors(parsed.error),
       values,
     );
-  }
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile) {
-    return failure("تعذر تحميل ملف الصلاحيات.", undefined, values);
   }
 
   const admin = getAdminClient();

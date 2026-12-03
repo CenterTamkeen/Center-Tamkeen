@@ -19,6 +19,7 @@ import {
   profileUpdateSchema,
   sectionLabels,
   sectionsByGrade,
+  teacherProfileUpdateSchema,
 } from "@/lib/validations/auth";
 import type { Database } from "@/types/database";
 
@@ -131,7 +132,9 @@ export function ProfileForm({
     trigger,
     formState: { errors },
   } = useForm<ProfileUpdateValues>({
-    resolver: zodResolver(profileUpdateSchema),
+    resolver: zodResolver(
+      isTeacher ? teacherProfileUpdateSchema : profileUpdateSchema,
+    ),
     mode: "onBlur",
     defaultValues: formValues,
     values: formValues,

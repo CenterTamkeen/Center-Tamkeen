@@ -126,6 +126,17 @@ const accountNameSchema = z
     message: "الاسم يقبل حروف ومسافات فقط بدون أرقام أو رموز.",
   });
 
+export const teacherNameSchema = z
+  .string()
+  .trim()
+  .min(1, "اسم المدرس مطلوب.")
+  .refine((value) => value.split(/\s+/).filter(Boolean).length >= 2, {
+    message: "اكتب اسم المدرس ثنائي على الأقل.",
+  })
+  .refine((value) => /^(?:\p{L}[\u064B-\u065F\u0670]*|\s)+$/u.test(value), {
+    message: "الاسم يقبل الحروف والتشكيل العربي والمسافات فقط.",
+  });
+
 const fullNameSchema = z
   .string()
   .trim()
@@ -315,3 +326,7 @@ export const profileUpdateSchema = z
       path: ["section"],
     },
   );
+
+export const teacherProfileUpdateSchema = profileUpdateSchema.safeExtend({
+  fullName: teacherNameSchema,
+});
