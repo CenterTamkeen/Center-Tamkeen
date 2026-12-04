@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
+import { DashboardLinkPending } from "./dashboard-link-pending";
+
 const links = [
   {
     href: "/dashboard/teacher",
@@ -98,6 +100,7 @@ export function TeacherSidebar() {
             <Link
               key={link.href}
               href={link.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex min-w-0 items-center gap-2 rounded-xl px-2.5 py-3 text-xs leading-5 font-black transition-all duration-300 sm:px-3 sm:text-sm",
                 active
@@ -119,6 +122,7 @@ export function TeacherSidebar() {
                 {link.icon}
               </svg>
               {link.label}
+              <DashboardLinkPending />
             </Link>
           );
         })}

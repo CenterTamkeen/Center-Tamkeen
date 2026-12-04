@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -15,7 +16,8 @@ export function getRoleHomePath(role: AppRole) {
   return roleHomePaths[role];
 }
 
-export async function getCurrentUserProfile() {
+// Share the verified session across layouts and pages in the same render.
+export const getCurrentUserProfile = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -39,7 +41,7 @@ export async function getCurrentUserProfile() {
     user,
     profile,
   };
-}
+});
 
 export async function requireUser(nextPath?: string) {
   const session = await getCurrentUserProfile();
