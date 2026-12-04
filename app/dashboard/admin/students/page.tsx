@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Image from "next/image";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
 
+import { StudentEmail } from "@/components/admin/student-email";
+import { DashboardLinkPending } from "@/components/dashboard/dashboard-link-pending";
+import { LoadingSpinner } from "@/components/ui/loading";
 import {
   blockStudentAction,
   unblockStudentAction,
 } from "@/lib/student-blocks/actions";
 import {
-  getAdminStudents,
+  ADMIN_STUDENTS_PAGE_SIZE,
+  getAdminStudentsPage,
   getAdminStudentTeacherOptions,
 } from "@/lib/admin/data";
 import { requireRole } from "@/lib/auth/roles";
@@ -52,36 +60,50 @@ function getSectionLabel(section: string) {
 function StudentDetail({
   label,
   value,
+  children,
 }: {
   label: string;
   value?: string | null;
+  children?: ReactNode;
 }) {
   return (
     <div className="border-primary-100/70 rounded-xl border bg-white/55 px-3 py-2.5">
       <p className="text-foreground/50 text-xs font-bold">{label}</p>
-      <p className="text-foreground mt-1 text-sm font-black break-words">
-        {value || "غير مسجل"}
-      </p>
+      <div className="text-foreground mt-1 text-sm font-black break-words">
+        {children ?? (value || "غير مسجل")}
+      </div>
     </div>
   );
+}
+
+const studentsPath = "/dashboard/admin/students";
+
+function studentsHref(page: number, teacherId?: string) {
+  const params = new URLSearchParams();
+  if (teacherId) params.set("teacherId", teacherId);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `${studentsPath}?${query}` : studentsPath;
 }
 
 export default async function AdminStudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ teacherId?: string | string[] }>;
+  searchParams: Promise<{
+    teacherId?: string | string[];
+    page?: string | string[];
+  }>;
 }) {
-  await requireRole("admin", "/dashboard/admin/students");
+  await requireRole("admin", studentsPath);
 
-  const [{ teacherId }, teachers] = await Promise.all([
+  const [{ teacherId, page }, teachers] = await Promise.all([
     searchParams,
     getAdminStudentTeacherOptions(),
   ]);
   const selectedTeacher = teachers.find((teacher) => teacher.id === teacherId);
   const invalidTeacher = Boolean(teacherId) && !selectedTeacher;
-  const students = invalidTeacher
-    ? []
-    : await getAdminStudents(selectedTeacher?.id);
+  const pageNumber =
+    typeof page === "string" && /^[1-9]\d{0,6}$/.test(page) ? Number(page) : 1;
 
   return (
     <div className="space-y-6">
@@ -92,16 +114,13 @@ export default async function AdminStudentsPage({
             إدارة بيانات الطلاب والاشتراكات
           </h2>
         </div>
-        <div className="chip">
-          {students.length.toLocaleString("ar-EG")}{" "}
-          {selectedTeacher ? "طالب مشترك" : "طالب مسجل"}
-        </div>
       </div>
 
       <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
         <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-          <form
-            action="/dashboard/admin/students"
+          <Form
+            action={studentsPath}
+            scroll={false}
             className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end"
           >
             <label className="grid min-w-0 gap-1.5 text-sm font-black sm:w-64">
@@ -125,7 +144,7 @@ export default async function AdminStudentsPage({
             <button type="submit" className="btn-secondary px-4 py-2.5 text-sm">
               عرض الطلاب
             </button>
-          </form>
+          </Form>
           {selectedTeacher ? (
             <a
               href={`/api/admin/export?teacherId=${selectedTeacher.id}`}
@@ -139,6 +158,45 @@ export default async function AdminStudentsPage({
         </div>
       </section>
 
+      {invalidTeacher ? (
+        <div className="glass-panel text-foreground/60 rounded-xl px-5 py-12 text-center">
+          المدرس المحدد غير موجود. اختار مدرس من القائمة.
+        </div>
+      ) : (
+        <Suspense
+          key={studentsHref(pageNumber, selectedTeacher?.id)}
+          fallback={
+            <div
+              role="status"
+              className="glass-panel rounded-xl p-6 text-center"
+            >
+              <LoadingSpinner label="جاري تحميل الطلاب..." />
+            </div>
+          }
+        >
+          <StudentResults teacherId={selectedTeacher?.id} page={pageNumber} />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+async function StudentResults({
+  page,
+  teacherId,
+}: {
+  page: number;
+  teacherId?: string;
+}) {
+  const { students, total } = await getAdminStudentsPage(page, teacherId);
+  const pageCount = Math.max(1, Math.ceil(total / ADMIN_STUDENTS_PAGE_SIZE));
+  if (page > pageCount) redirect(studentsHref(pageCount, teacherId));
+
+  return (
+    <div className="space-y-4">
+      <div className="chip">
+        {total.toLocaleString("ar-EG")} {teacherId ? "طالب مشترك" : "طالب مسجل"}
+      </div>
       <div className="grid gap-4">
         {students.length > 0 ? (
           students.map((student) => {
@@ -228,10 +286,9 @@ export default async function AdminStudentsPage({
                           label="رقم ولي الأمر"
                           value={student.father_phone}
                         />
-                        <StudentDetail
-                          label="الإيميل"
-                          value={student.profile?.email}
-                        />
+                        <StudentDetail label="الإيميل">
+                          <StudentEmail studentId={student.id} />
+                        </StudentDetail>
                         <StudentDetail
                           label="المدرسة"
                           value={student.school_name}
@@ -343,14 +400,41 @@ export default async function AdminStudentsPage({
           })
         ) : (
           <div className="glass-panel text-foreground/60 rounded-xl px-5 py-12 text-center">
-            {invalidTeacher
-              ? "المدرس المحدد غير موجود. اختار مدرس من القائمة."
-              : selectedTeacher
-                ? "مفيش طلاب مشتركين في كورسات المدرس ده حتى الآن."
-                : "لا يوجد طلاب حتى الآن."}
+            {teacherId
+              ? "مفيش طلاب مشتركين في كورسات المدرس ده حتى الآن."
+              : "لا يوجد طلاب حتى الآن."}
           </div>
         )}
       </div>
+      {pageCount > 1 ? (
+        <nav
+          aria-label="صفحات الطلاب"
+          className="flex flex-wrap items-center justify-center gap-3 text-sm font-bold"
+        >
+          {page > 1 ? (
+            <Link
+              href={studentsHref(page - 1, teacherId)}
+              className="btn-secondary gap-2 px-3 py-2"
+            >
+              السابق
+              <DashboardLinkPending />
+            </Link>
+          ) : null}
+          <span>
+            صفحة {page.toLocaleString("ar-EG")} من{" "}
+            {pageCount.toLocaleString("ar-EG")}
+          </span>
+          {page < pageCount ? (
+            <Link
+              href={studentsHref(page + 1, teacherId)}
+              className="btn-secondary gap-2 px-3 py-2"
+            >
+              التالي
+              <DashboardLinkPending />
+            </Link>
+          ) : null}
+        </nav>
+      ) : null}
     </div>
   );
 }
