@@ -58,7 +58,7 @@ export function TeacherStudentsTable({
 
   return (
     <div className="space-y-4">
-      <div className="glass-panel-strong grid gap-3 rounded-xl p-4 md:grid-cols-[1fr_260px]">
+      <div className="glass-panel-strong grid gap-3 rounded-xl p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
         <input
           value={query}
           onChange={(event) => {
@@ -67,6 +67,7 @@ export function TeacherStudentsTable({
           }}
           className="field bg-background/60"
           placeholder="بحث بالاسم أو رقم الهاتف"
+          aria-label="بحث بالاسم أو رقم الهاتف"
         />
         <select
           value={courseId}
@@ -75,6 +76,7 @@ export function TeacherStudentsTable({
             setPage(1);
           }}
           className="field bg-background/60"
+          aria-label="الكورس"
         >
           <option value="all">كل الكورسات</option>
           {courses.map((course) => (
@@ -83,6 +85,19 @@ export function TeacherStudentsTable({
             </option>
           ))}
         </select>
+        <a
+          href={
+            courseId === "all"
+              ? "/api/teacher/students/export"
+              : `/api/teacher/students/export?courseId=${encodeURIComponent(courseId)}`
+          }
+          className="btn-primary px-4 py-2.5 text-sm sm:col-span-2 sm:justify-self-start xl:col-span-1"
+          download
+        >
+          {courseId === "all"
+            ? "تحميل كل الطلاب (Excel)"
+            : "تحميل طلاب الكورس (Excel)"}
+        </a>
       </div>
 
       <div className="grid gap-3 md:hidden">

@@ -5,7 +5,11 @@ import {
   blockStudentAction,
   unblockStudentAction,
 } from "@/lib/student-blocks/actions";
-import { getAdminStudents } from "@/lib/admin/data";
+import {
+  getAdminStudents,
+  getAdminStudentTeacherOptions,
+} from "@/lib/admin/data";
+import { requireRole } from "@/lib/auth/roles";
 import { gradeLabels, sectionLabels } from "@/lib/validations/auth";
 
 export const metadata: Metadata = {
@@ -62,8 +66,22 @@ function StudentDetail({
   );
 }
 
-export default async function AdminStudentsPage() {
-  const students = await getAdminStudents();
+export default async function AdminStudentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ teacherId?: string | string[] }>;
+}) {
+  await requireRole("admin", "/dashboard/admin/students");
+
+  const [{ teacherId }, teachers] = await Promise.all([
+    searchParams,
+    getAdminStudentTeacherOptions(),
+  ]);
+  const selectedTeacher = teachers.find((teacher) => teacher.id === teacherId);
+  const invalidTeacher = Boolean(teacherId) && !selectedTeacher;
+  const students = invalidTeacher
+    ? []
+    : await getAdminStudents(selectedTeacher?.id);
 
   return (
     <div className="space-y-6">
@@ -75,9 +93,51 @@ export default async function AdminStudentsPage() {
           </h2>
         </div>
         <div className="chip">
-          {students.length.toLocaleString("ar-EG")} طالب مسجل
+          {students.length.toLocaleString("ar-EG")}{" "}
+          {selectedTeacher ? "طالب مشترك" : "طالب مسجل"}
         </div>
       </div>
+
+      <section className="glass-panel-strong rounded-xl p-4 sm:p-5">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+          <form
+            action="/dashboard/admin/students"
+            className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end"
+          >
+            <label className="grid min-w-0 gap-1.5 text-sm font-black sm:w-64">
+              المدرس
+              <select
+                key={selectedTeacher?.id ?? ""}
+                name="teacherId"
+                defaultValue={selectedTeacher?.id ?? ""}
+                className="field w-full text-sm"
+              >
+                <option value="">كل المدرسين</option>
+                {teachers.map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>
+                    {teacher.profile?.full_name
+                      ? `${teacher.profile.full_name} · ${teacher.subject}`
+                      : teacher.subject}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="btn-secondary px-4 py-2.5 text-sm">
+              عرض الطلاب
+            </button>
+          </form>
+          {selectedTeacher ? (
+            <a
+              href={`/api/admin/export?teacherId=${selectedTeacher.id}`}
+              className="btn-primary px-4 py-2.5 text-sm"
+              download
+              aria-label={`تحميل طلاب ${selectedTeacher.profile?.full_name ?? selectedTeacher.subject} بصيغة Excel`}
+            >
+              تحميل الطلاب (Excel)
+            </a>
+          ) : null}
+        </div>
+      </section>
 
       <div className="grid gap-4">
         {students.length > 0 ? (
@@ -283,7 +343,11 @@ export default async function AdminStudentsPage() {
           })
         ) : (
           <div className="glass-panel text-foreground/60 rounded-xl px-5 py-12 text-center">
-            لا يوجد طلاب حتى الآن.
+            {invalidTeacher
+              ? "المدرس المحدد غير موجود. اختار مدرس من القائمة."
+              : selectedTeacher
+                ? "مفيش طلاب مشتركين في كورسات المدرس ده حتى الآن."
+                : "لا يوجد طلاب حتى الآن."}
           </div>
         )}
       </div>

@@ -48,13 +48,18 @@ function styleHeaderRow(worksheet: ReturnType<Workbook["addWorksheet"]>) {
   header.height = 26;
 }
 
-export async function buildExportWorkbook(sheets: ExportSheet[]) {
+export async function buildExportWorkbook(
+  sheets: ExportSheet[],
+  { includeSummary = true } = {},
+) {
   const workbook = new Workbook();
 
   workbook.creator = "سنتر تمكين";
   workbook.created = new Date();
 
-  styleHeaderRow(addSummarySheet(workbook, sheets));
+  if (includeSummary) {
+    styleHeaderRow(addSummarySheet(workbook, sheets));
+  }
 
   for (const sheet of sheets) {
     const worksheet = workbook.addWorksheet(toSafeSheetName(sheet.name), {

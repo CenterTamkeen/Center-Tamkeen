@@ -5,6 +5,7 @@ import {
   type ExportSheet,
   type ExportSheetBody,
 } from "@/lib/admin/export-datasets";
+import { getAdminStudents } from "@/lib/admin/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { gradeLabels, sectionLabels } from "@/lib/validations/auth";
 import type { Database } from "@/types/database";
@@ -194,6 +195,65 @@ const dateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
   minute: "2-digit",
   hourCycle: "h23",
 });
+
+export async function buildTeacherStudentsSheet(
+  teacherId: string,
+  teacherName: string,
+): Promise<ExportSheet> {
+  const students = await getAdminStudents(teacherId);
+
+  return {
+    key: "students",
+    name: "الطلاب المشتركين",
+    columns: [
+      { header: "الاسم الكامل", width: 28 },
+      { header: "الإيميل", width: 32 },
+      { header: "رقم الطالب", width: 16 },
+      { header: "رقم ولي الأمر", width: 16 },
+      { header: "رقم الحساب", width: 16 },
+      { header: "المدرسة", width: 26 },
+      { header: "النوع", width: 10 },
+      { header: "السنة الدراسية", width: 16 },
+      { header: "المسار", width: 26 },
+      { header: "الحالة", width: 12 },
+      { header: "سبب الحظر", width: 26 },
+      { header: "المدرس", width: 28 },
+      { header: "عدد الكورسات", width: 16 },
+      { header: "الكورسات وتواريخ الاشتراك", width: 64 },
+      { header: "تاريخ التسجيل", width: 20 },
+      { header: "آخر تحديث", width: 20 },
+      { header: "رابط الصورة", width: 36 },
+      { header: "معرّف الطالب", width: 38 },
+      { header: "معرّف الحساب", width: 38 },
+    ],
+    rows: students.map((student) => [
+      student.profile?.full_name ?? "",
+      student.profile?.email ?? "",
+      student.student_phone,
+      student.father_phone,
+      student.profile?.phone ?? "",
+      student.school_name,
+      genderLabels[student.gender] ?? student.gender,
+      getGradeLabel(student.grade),
+      getSectionLabel(student.section),
+      student.student_blocks.length > 0 ? "محظور" : "نشط",
+      student.student_blocks[0]?.reason ?? "",
+      teacherName,
+      student.enrollments.length,
+      student.enrollments
+        .map(
+          ({ course, enrolled_at }) =>
+            `${course?.title ?? "كورس غير معروف"} (${formatDateTime(enrolled_at)})`,
+        )
+        .join(" | "),
+      formatDateTime(student.created_at),
+      formatDateTime(student.updated_at),
+      student.photo_url ?? student.profile?.avatar_url ?? "",
+      student.id,
+      student.profile_id,
+    ]),
+  };
+}
 
 function formatDateTime(value: string | null | undefined) {
   if (!value) {

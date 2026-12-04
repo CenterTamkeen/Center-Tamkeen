@@ -194,7 +194,7 @@ function isMissingTable(
   );
 }
 
-async function getAuthEmailByProfileId(profileIds: string[]) {
+async function getAuthEmailByProfileId(profileIds: string[], strict = false) {
   const neededProfileIds = new Set(profileIds);
   const emailByProfileId = new Map<string, string | null>();
 
@@ -217,6 +217,7 @@ async function getAuthEmailByProfileId(profileIds: string[]) {
       });
 
       if (error) {
+        if (strict) throw error;
         logAdminError("auth-email", error.message);
         break;
       }
@@ -235,6 +236,7 @@ async function getAuthEmailByProfileId(profileIds: string[]) {
       page += 1;
     }
   } catch (authError) {
+    if (strict) throw authError;
     logAdminError("auth-email", authError);
   }
 
@@ -340,23 +342,77 @@ export async function getAdminActivationCodes() {
   return (data ?? []) as AdminActivationCode[];
 }
 
-export async function getAdminStudents() {
+export async function getAdminStudentTeacherOptions() {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("students")
-    .select(
-      "id, profile_id, student_phone, father_phone, school_name, gender, grade, section, photo_url, created_at, updated_at, profile:profiles(full_name, phone, avatar_url), enrollments(id, enrolled_at, course:courses(title, subject, price, teacher:teachers(profile:profiles(full_name))))",
-    )
-    .order("created_at", { ascending: false });
+  const loadPage = (offset: number) =>
+    supabase
+      .from("teachers")
+      .select("id, subject, profile:profiles(full_name)")
+      .order("id")
+      .range(offset, offset + ADMIN_PAGE_SIZE - 1);
+  const teachers: NonNullable<Awaited<ReturnType<typeof loadPage>>["data"]> =
+    [];
 
-  if (error) {
-    logAdminError("students", error.message);
-    return [];
+  for (let offset = 0; ; offset += ADMIN_PAGE_SIZE) {
+    const { data, error } = await loadPage(offset);
+
+    if (error) throw error;
+
+    teachers.push(...data);
+    if (data.length < ADMIN_PAGE_SIZE) break;
   }
 
-  const students = (data ?? []) as Omit<AdminStudent, "student_blocks">[];
+  return teachers.sort((a, b) =>
+    (a.profile?.full_name ?? a.subject).localeCompare(
+      b.profile?.full_name ?? b.subject,
+      "ar",
+    ),
+  );
+}
+
+export async function getAdminStudents(teacherId?: string) {
+  const supabase = await createClient();
+  const join = teacherId ? "!inner" : "";
+  const students: Omit<AdminStudent, "student_blocks">[] = [];
+
+  for (let offset = 0; ; offset += ADMIN_PAGE_SIZE) {
+    let query = supabase
+      .from("students")
+      .select(
+        `id, profile_id, student_phone, father_phone, school_name, gender, grade, section, photo_url, created_at, updated_at, profile:profiles(full_name, phone, avatar_url), enrollments${join}(id, enrolled_at, course:courses${join}(title, subject, price, teacher:teachers(profile:profiles(full_name))))`,
+      )
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .order("enrolled_at", {
+        referencedTable: "enrollments",
+        ascending: false,
+      })
+      .order("id", { referencedTable: "enrollments" });
+
+    if (teacherId) {
+      query = query.eq("enrollments.course.teacher_id", teacherId);
+    }
+
+    const { data, error } = await query.range(
+      offset,
+      offset + ADMIN_PAGE_SIZE - 1,
+    );
+
+    if (error) {
+      if (teacherId) throw error;
+      logAdminError("students", error.message);
+      return [];
+    }
+
+    students.push(...(data as Omit<AdminStudent, "student_blocks">[]));
+    if (data.length < ADMIN_PAGE_SIZE) break;
+  }
+
   const profileIds = students.map((student) => student.profile_id);
-  const emailByProfileId = await getAuthEmailByProfileId(profileIds);
+  const emailByProfileId = await getAuthEmailByProfileId(
+    profileIds,
+    !!teacherId,
+  );
 
   const studentsWithEmails = students.map((student) => ({
     ...student,
@@ -369,38 +425,30 @@ export async function getAdminStudents() {
   }));
   const studentIds = students.map((student) => student.id);
 
-  if (studentIds.length === 0) {
-    return [];
-  }
-
-  const { data: blocks, error: blocksError } = await supabase
-    .from("student_blocks")
-    .select("id, student_id, teacher_id, reason, created_at")
-    .in("student_id", studentIds)
-    .is("teacher_id", null);
-
-  if (blocksError) {
-    if (isMissingTable(blocksError, "student_blocks")) {
-      return studentsWithEmails.map((student) => ({
-        ...student,
-        student_blocks: [],
-      }));
-    }
-
-    logAdminError("student-blocks", blocksError.message);
-  }
-
   const blocksByStudent = new Map<string, AdminStudent["student_blocks"]>();
 
-  for (const block of blocks ?? []) {
-    const current = blocksByStudent.get(block.student_id) ?? [];
-    current.push({
-      id: block.id,
-      teacher_id: block.teacher_id,
-      reason: block.reason,
-      created_at: block.created_at,
-    });
-    blocksByStudent.set(block.student_id, current);
+  for (let offset = 0; offset < studentIds.length; offset += 100) {
+    const { data: blocks, error } = await supabase
+      .from("student_blocks")
+      .select("id, student_id, teacher_id, reason, created_at")
+      .in("student_id", studentIds.slice(offset, offset + 100))
+      .is("teacher_id", null);
+
+    if (error) {
+      if (teacherId && error.code !== "PGRST205" && error.code !== "42P01") {
+        throw error;
+      }
+      if (!isMissingTable(error, "student_blocks")) {
+        logAdminError("student-blocks", error.message);
+      }
+      break;
+    }
+
+    for (const { student_id, ...block } of blocks) {
+      const current = blocksByStudent.get(student_id) ?? [];
+      current.push(block);
+      blocksByStudent.set(student_id, current);
+    }
   }
 
   return studentsWithEmails.map((student) => ({

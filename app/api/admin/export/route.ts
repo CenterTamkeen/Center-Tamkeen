@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
-import { buildExportSheets } from "@/lib/admin/export-data";
+import {
+  buildExportSheets,
+  buildTeacherStudentsSheet,
+} from "@/lib/admin/export-data";
 import {
   exportDatasetKeys,
   isExportDatasetKey,
@@ -54,21 +58,56 @@ export async function GET(request: Request) {
     );
   }
 
-  const datasets = parseDatasets(
-    new URL(request.url).searchParams.get("datasets"),
-  );
-
-  if (datasets.length === 0) {
-    return NextResponse.json(
-      { error: "اختار على الأقل جدول واحد للتصدير." },
-      { status: 400 },
-    );
-  }
+  const params = new URL(request.url).searchParams;
+  const teacherId = params.get("teacherId");
 
   try {
-    const sheets = await buildExportSheets(datasets);
-    const workbook = await buildExportWorkbook(sheets);
-    const filename = `tamkeen-data-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const date = new Date().toISOString().slice(0, 10);
+    let workbook: Awaited<ReturnType<typeof buildExportWorkbook>>;
+    let filename: string;
+
+    if (teacherId !== null) {
+      if (!z.guid().safeParse(teacherId).success) {
+        return NextResponse.json(
+          { error: "اختار مدرس صحيح." },
+          { status: 400 },
+        );
+      }
+
+      const { data: teacher, error } = await supabase
+        .from("teachers")
+        .select("slug, subject, profile:profiles(full_name)")
+        .eq("id", teacherId)
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!teacher) {
+        return NextResponse.json(
+          { error: "المدرس غير موجود." },
+          { status: 404 },
+        );
+      }
+
+      const sheet = await buildTeacherStudentsSheet(
+        teacherId,
+        teacher.profile?.full_name ?? teacher.subject,
+      );
+      workbook = await buildExportWorkbook([sheet], { includeSummary: false });
+      const slug = teacher.slug.replace(/[^a-zA-Z0-9_-]/g, "") || teacherId;
+      filename = `tamkeen-students-${slug}-${date}.xlsx`;
+    } else {
+      const datasets = parseDatasets(params.get("datasets"));
+      if (datasets.length === 0) {
+        return NextResponse.json(
+          { error: "اختار على الأقل جدول واحد للتصدير." },
+          { status: 400 },
+        );
+      }
+
+      const sheets = await buildExportSheets(datasets);
+      workbook = await buildExportWorkbook(sheets);
+      filename = `tamkeen-data-${date}.xlsx`;
+    }
 
     return new NextResponse(workbook as ArrayBuffer, {
       headers: {

@@ -651,56 +651,67 @@ async function getTeacherCourseSales(
   return salesByCourse;
 }
 
-export async function getTeacherStudents(teacherId: string) {
+export async function getTeacherStudents(
+  teacherId: string,
+  { courseId, strict = false }: { courseId?: string; strict?: boolean } = {},
+) {
   const supabase = getAdminClient() ?? (await createClient());
-  const { data, error } = await supabase
-    .from("students")
-    .select(
-      "id, profile_id, student_phone, school_name, profile:profiles(full_name, phone), enrollments!inner(id, enrolled_at, course:courses!inner(id, title, teacher_id))",
-    )
-    .eq("enrollments.course.teacher_id", teacherId)
-    .order("created_at", { ascending: false });
+  const students: Omit<TeacherStudent, "student_blocks">[] = [];
 
-  if (error) {
-    logTeacherError("students", error.message);
-    return [];
-  }
+  for (let offset = 0; ; offset += TEACHER_PAGE_SIZE) {
+    let query = supabase
+      .from("students")
+      .select(
+        "id, profile_id, student_phone, school_name, profile:profiles(full_name, phone), enrollments!inner(id, enrolled_at, course:courses!inner(id, title, teacher_id))",
+      )
+      .eq("enrollments.course.teacher_id", teacherId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
 
-  const students = (data ?? []) as Omit<TeacherStudent, "student_blocks">[];
-  const studentIds = students.map((student) => student.id);
-
-  if (studentIds.length === 0) {
-    return [];
-  }
-
-  const { data: blocks, error: blocksError } = await supabase
-    .from("student_blocks")
-    .select("id, student_id, teacher_id, reason, created_at")
-    .in("student_id", studentIds)
-    .eq("teacher_id", teacherId);
-
-  if (blocksError) {
-    if (isMissingTable(blocksError, "student_blocks")) {
-      return students.map((student) => ({
-        ...student,
-        student_blocks: [],
-      }));
+    if (courseId) {
+      query = query.eq("enrollments.course_id", courseId);
     }
 
-    logTeacherError("student-blocks", blocksError.message);
+    const { data, error } = await query.range(
+      offset,
+      offset + TEACHER_PAGE_SIZE - 1,
+    );
+
+    if (error) {
+      if (strict) throw error;
+      logTeacherError("students", error.message);
+      return [];
+    }
+
+    students.push(...data);
+    if (data.length < TEACHER_PAGE_SIZE) break;
   }
 
   const blocksByStudent = new Map<string, TeacherStudent["student_blocks"]>();
 
-  for (const block of blocks ?? []) {
-    const current = blocksByStudent.get(block.student_id) ?? [];
-    current.push({
-      id: block.id,
-      teacher_id: block.teacher_id,
-      reason: block.reason,
-      created_at: block.created_at,
-    });
-    blocksByStudent.set(block.student_id, current);
+  for (let offset = 0; offset < students.length; offset += 100) {
+    const studentIds = students.slice(offset, offset + 100).map(({ id }) => id);
+    const { data: blocks, error } = await supabase
+      .from("student_blocks")
+      .select("id, student_id, teacher_id, reason, created_at")
+      .in("student_id", studentIds)
+      .eq("teacher_id", teacherId);
+
+    if (error) {
+      if (strict && error.code !== "PGRST205" && error.code !== "42P01") {
+        throw error;
+      }
+      if (!isMissingTable(error, "student_blocks")) {
+        logTeacherError("student-blocks", error.message);
+      }
+      break;
+    }
+
+    for (const { student_id, ...block } of blocks) {
+      const current = blocksByStudent.get(student_id) ?? [];
+      current.push(block);
+      blocksByStudent.set(student_id, current);
+    }
   }
 
   return students.map((student) => ({
