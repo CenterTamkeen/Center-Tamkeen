@@ -16,6 +16,7 @@ export async function getAssistantCourses(
   supabase: StudentClient,
   studentId: string,
   currentCourseId?: string,
+  currentLessonId?: string,
 ) {
   const [enrollments, orders, currentCourse] = await Promise.all([
     supabase
@@ -55,15 +56,53 @@ export async function getAssistantCourses(
   );
   const accessError = access.find((result) => result.error)?.error;
   if (accessError) throw accessError;
+  const curriculum = enrolled.filter((_, index) => access[index].data === true);
+  const current = currentCourse?.data;
+  let qrLesson: {
+    id: string;
+    title: string;
+    hasVideo: boolean;
+    course: (typeof enrolled)[number];
+  } | null = null;
+  if (
+    current &&
+    currentLessonId &&
+    !curriculum.some(({ id }) => id === current.id)
+  ) {
+    const { data: canAccess, error: lessonAccessError } = await supabase.rpc(
+      "can_access_lesson",
+      { lesson_uuid: currentLessonId },
+    );
+    if (lessonAccessError) throw lessonAccessError;
+    if (canAccess) {
+      const { data: lesson, error: lessonError } = await supabase
+        .from("lessons")
+        .select("id, title, bunny_video_id, youtube_video_id")
+        .eq("id", currentLessonId)
+        .eq("course_id", current.id)
+        .maybeSingle();
+      if (lessonError) throw lessonError;
+      if (lesson) {
+        qrLesson = {
+          id: lesson.id,
+          title: lesson.title,
+          hasVideo: hasPlayableVideo(lesson),
+          course: current,
+        };
+      }
+    }
+  }
 
   return {
     support: [...support.values()],
-    curriculum: enrolled.filter((_, index) => access[index].data === true),
+    curriculum,
+    qrLesson,
   };
 }
 
 export type AssistantCourses = Awaited<ReturnType<typeof getAssistantCourses>>;
 export type AssistantCourse = AssistantCourses["support"][number];
+export type AssistantQrLesson = NonNullable<AssistantCourses["qrLesson"]>;
 
 export function assistantWelcome(
   fullName: string,
@@ -73,7 +112,17 @@ export function assistantWelcome(
   return {
     fullName,
     support: courses.support.map(option),
-    curriculum: courses.curriculum.map(option),
+    curriculum: [
+      ...(courses.qrLesson
+        ? [
+            {
+              id: courses.qrLesson.course.id,
+              title: `${courses.qrLesson.course.title} · ${courses.qrLesson.title}`,
+            },
+          ]
+        : []),
+      ...courses.curriculum.map(option),
+    ],
   };
 }
 

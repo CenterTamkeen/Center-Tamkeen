@@ -34,6 +34,7 @@ import {
 import {
   answerStudentQuestion,
   replyWithCourseSupport,
+  replyWithQrLessonSupport,
 } from "@/lib/assistant/support";
 import { AssistantWebSearchError } from "@/lib/assistant/web-search";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -141,8 +142,9 @@ async function getAssistantStudent() {
 export async function GET(request: Request) {
   if (!assistantsEnabled()) return fail("مساعد تمكين غير متاح حاليًا.", 503);
 
-  const courseId = new URL(request.url).searchParams.get("courseId");
-  const currentCourse = z.uuid().safeParse(courseId).data;
+  const params = new URL(request.url).searchParams;
+  const currentCourse = z.uuid().safeParse(params.get("courseId")).data;
+  const currentLesson = z.uuid().safeParse(params.get("lessonId")).data;
   try {
     const student = await getAssistantStudent();
     if (student.error) return student.error;
@@ -150,6 +152,7 @@ export async function GET(request: Request) {
       student.supabase,
       student.studentId,
       currentCourse,
+      currentLesson,
     );
     return json(assistantWelcome(student.fullName, courses));
   } catch {
@@ -193,7 +196,13 @@ async function handleAssistantPost(
     if (!quota.data)
       return fail("بعت أسئلة كتير في وقت قصير. استنى دقيقة وجرّب تاني.", 429);
 
-    const courses = await getAssistantCourses(supabase, studentId, courseId);
+    const courses = await getAssistantCourses(
+      supabase,
+      studentId,
+      courseId,
+      lessonId,
+    );
+    const qrLesson = courses.qrLesson;
     const findCourse = (id?: string) =>
       courses.support.find((course) => course.id === id);
     const currentCourse = findCourse(courseId);
@@ -203,6 +212,7 @@ async function handleAssistantPost(
     if (
       (task === "curriculum" || mode === "curriculum") &&
       courseId &&
+      !qrLesson &&
       !courses.curriculum.some(({ id }) => id === courseId)
     ) {
       return fail("الكورس غير متاح لحسابك.", 403);
@@ -221,7 +231,12 @@ async function handleAssistantPost(
 
     const plan = await planAssistantQuestion({
       questions,
-      courses: mode === "curriculum" ? courses.curriculum : courses.support,
+      courses:
+        mode === "curriculum"
+          ? qrLesson
+            ? [qrLesson.course, ...courses.curriculum]
+            : courses.curriculum
+          : courses.support,
       mode,
       currentCourseId: currentCourse?.id,
       previousCourseId: previousCourse?.id,
@@ -270,11 +285,12 @@ async function handleAssistantPost(
           currentCourse ??
           (courses.curriculum.length === 1 ? courses.curriculum[0] : undefined);
         const target =
-          candidate && courses.curriculum.some(({ id }) => id === candidate.id)
+          qrLesson?.course ??
+          (candidate && courses.curriculum.some(({ id }) => id === candidate.id)
             ? candidate
-            : undefined;
+            : undefined);
         const lesson =
-          lessonId && target && target.id === courseId
+          !qrLesson && lessonId && target && target.id === courseId
             ? await supabase
                 .from("lessons")
                 .select("title")
@@ -283,11 +299,12 @@ async function handleAssistantPost(
                 .maybeSingle()
             : null;
         if (lesson?.error) throw lesson.error;
+        const lessonTitle = qrLesson?.title ?? lesson?.data?.title;
 
         const searchPlan = await planCurriculumSearch(
           questions,
           target,
-          lesson?.data?.title,
+          lessonTitle,
         );
         if (searchPlan.decision === "out_of_scope") {
           return {
@@ -302,22 +319,23 @@ async function handleAssistantPost(
           };
         }
 
-        if (!target || !courses.curriculum.some(({ id }) => id === target.id)) {
+        if (!target) {
           return curriculumChoiceReply(courses.curriculum, questions.at(-1)!);
         }
-        const study = await readStudy();
+        const study = qrLesson ? null : await readStudy();
         const reply = await answerCurriculum(
           assistantDb,
           studentId,
           target,
           questions.map(redactAssistantQuestion),
-          lesson?.data?.title,
+          lessonTitle,
           {
             fullName,
             progress: study?.find(({ id }) => id === target.id)?.progress,
           },
           {
             queries: searchPlan.queries,
+            qrLessonId: qrLesson?.id,
             crossCheck: searchPlan.crossCheck,
             deadline,
             onSearchStart,
@@ -325,6 +343,13 @@ async function handleAssistantPost(
           },
         );
         return { ...reply, courseId: target.id };
+      }
+
+      if (
+        qrLesson &&
+        (intent === "playback" || intent === "support" || intent === "status")
+      ) {
+        return replyWithQrLessonSupport(supabase, studentId, qrLesson, intent);
       }
 
       const selected =
@@ -358,7 +383,14 @@ async function handleAssistantPost(
     const accountTasks = tasks.filter((intent) => intent !== "curriculum");
     async function answerAccount() {
       const fallbacks = Promise.all(accountTasks.map(handleTask));
-      const useModel = !task || task === "support" || task === "playback";
+      const verifiedQrPlayback =
+        qrLesson &&
+        accountTasks.every(
+          (intent) => intent === "playback" || intent === "status",
+        );
+      const useModel =
+        !verifiedQrPlayback &&
+        (!task || task === "support" || task === "playback");
       const [replies, study] = await Promise.all([
         fallbacks,
         useModel ? readStudy() : null,

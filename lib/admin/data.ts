@@ -53,6 +53,7 @@ export type AdminCourse = Pick<
   teacher: {
     subject: string;
     slug: string;
+    is_active: boolean;
     profile: {
       full_name: string;
     } | null;
@@ -274,7 +275,7 @@ export async function getAdminCourses() {
   const { data, error } = await supabase
     .from("courses")
     .select(
-      "id, subject, title, price, target_grade, target_section, is_published, created_at, teacher:teachers(subject, slug, profile:profiles(full_name)), lessons(id), enrollments(id)",
+      "id, subject, title, price, target_grade, target_section, is_published, created_at, teacher:teachers(subject, slug, is_active, profile:profiles(full_name)), lessons(id), enrollments(id)",
     )
     .order("created_at", { ascending: false });
 

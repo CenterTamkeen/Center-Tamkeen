@@ -17,6 +17,7 @@ import { redactAssistantQuestion } from "@/lib/assistant/planner";
 import {
   summarizeStudyPlan,
   type AssistantCourse,
+  type AssistantQrLesson,
   type AssistantStudyPlan,
 } from "@/lib/assistant/student-courses";
 import { buildCourseHref } from "@/lib/storefront/links";
@@ -29,6 +30,55 @@ const statusLabels = {
   completed: "مكتمل",
   rejected: "مرفوض",
 };
+
+function describeLessonPlaybacks(limit: number | null, count: number) {
+  if (limit === null) return "مش محددة بعدد مشاهدات.";
+  const remaining = Math.max(0, limit - count);
+  return remaining === 0
+    ? `وصلت لحد التشغيل المسموح (${limit} مرات).`
+    : `متبقي لها ${remaining} من ${limit} مرات تشغيل.`;
+}
+
+export async function replyWithQrLessonSupport(
+  supabase: StudentClient,
+  studentId: string,
+  lesson: AssistantQrLesson,
+  intent: "playback" | "status" | "support",
+): Promise<AssistantReply> {
+  let status = `حصة «${lesson.title}» مفعّلة لحسابك بالـ QR.`;
+  const links: AssistantLink[] = [];
+  if (!lesson.hasVideo) {
+    status += " مفيش فيديو متاح للتشغيل للحصة حاليًا.";
+    links.push(contactLink);
+  } else {
+    const { data, error } = await supabase
+      .from("lesson_progress")
+      .select("playback_count")
+      .eq("student_id", studentId)
+      .eq("course_id", lesson.course.id)
+      .eq("lesson_id", lesson.id)
+      .maybeSingle();
+    if (error) throw error;
+
+    const count = data?.playback_count ?? 0;
+    const limit = lesson.course.video_playback_limit;
+    status += ` الحصة ${describeLessonPlaybacks(limit, count)}`;
+    links.push(
+      limit === null || count < limit
+        ? {
+            label: "افتح الحصة",
+            href: `${buildCourseHref(lesson.course)}?lesson=${lesson.id}#study`,
+          }
+        : contactLink,
+    );
+  }
+  return {
+    answer: intent === "support" ? "راجعت حالة تفعيل الحصة وتشغيلها." : status,
+    accountStatus: intent === "support" ? status : undefined,
+    courseId: lesson.course.id,
+    links,
+  };
+}
 
 const studentInstructions = `
 أنت مساعد الطالب في منصة تمكين. جاوب على آخر سؤال مباشرة باللهجة المصرية العامية الطبيعية والبسيطة، كأنك بتكلم طالب مصري. خليك ودود وواضح ومن غير فصحى رسمية أو مبالغة في slang والهزار. استخدم الأسئلة السابقة لفهم المتابعة، ولو الطالب طلب لغة أو أسلوب مختلف اتبع طلبه.
@@ -139,10 +189,7 @@ async function getAccountStatus(
     if (watchedLesson) {
       const count = progress.data?.playback_count ?? 0;
       const name = lessonId ? "الحصة المحددة" : "آخر حصة شغّلتها";
-      status +=
-        limit === null
-          ? ` ${name} «${watchedLesson.title}» مش محددة بعدد مشاهدات.`
-          : ` ${name} «${watchedLesson.title}» متبقي لها ${Math.max(0, limit - count)} من ${limit} مرات تشغيل.`;
+      status += ` ${name} «${watchedLesson.title}» ${describeLessonPlaybacks(limit, count)}`;
       if (courseHref && (limit === null || count < limit)) {
         links.unshift({
           label: "افتح الحصة",

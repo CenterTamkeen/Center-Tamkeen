@@ -31,7 +31,7 @@
   }
 
   .sheet .used,
-  .sheet .download {
+  .sheet .actions {
     display: none;
   }
 }

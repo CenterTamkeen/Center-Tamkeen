@@ -118,6 +118,7 @@ export async function answerCurriculum(
   studentAccount: { fullName: string; progress?: AssistantProgress },
   options: {
     queries: string[];
+    qrLessonId?: string;
     crossCheck?: boolean;
     deadline: number;
     onSearchStart?: () => void;
@@ -147,11 +148,17 @@ export async function answerCurriculum(
       ],
       Math.min(12000, timeLeft()),
     );
-    const result = await assistantDb.rpc("assistant_search_curriculum", {
+    const args = {
       target_course_id: course.id,
       requesting_student_id: studentId,
       question_embedding: questionEmbedding,
-    });
+    };
+    const result = options.qrLessonId
+      ? await assistantDb.rpc("assistant_search_lesson", {
+          ...args,
+          target_lesson_id: options.qrLessonId,
+        })
+      : await assistantDb.rpc("assistant_search_curriculum", args);
     if (result.error) throw result.error;
     return result.data.map((row) => ({
       kind: "lesson" as const,

@@ -9,7 +9,12 @@ import { absoluteUrl } from "@/lib/seo";
 import { isQrUuid } from "@/lib/storefront/lesson-qr";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import { GenerateLessonQrForm, PrintLessonQrButton } from "./controls";
+import {
+  DeleteLessonQrForm,
+  GenerateLessonQrForm,
+  PrintLessonQrButton,
+} from "./controls";
+import { lessonQrGenerationIssues } from "./eligibility";
 import styles from "./print.module.css";
 
 export const metadata: Metadata = { title: "QR الحصص" };
@@ -29,14 +34,16 @@ export default async function AdminLessonQrPage({
   const { data: lessons, error: lessonError } = course
     ? await admin
         .from("lessons")
-        .select("id, title")
+        .select("id, title, is_free_preview, bunny_video_id, youtube_video_id")
         .eq("course_id", course.id)
-        .eq("is_free_preview", false)
-        .or("bunny_video_id.not.is.null,youtube_video_id.not.is.null")
         .order("order_index")
         .order("id")
     : { data: null, error: null };
   const lesson = lessons?.find(({ id }) => id === params.lesson);
+  const generationIssues = course
+    ? lessonQrGenerationIssues(course, lesson)
+    : [];
+  const canGenerate = Boolean(lesson) && generationIssues.length === 0;
   const { data: batches, error: batchError } = lesson
     ? await admin
         .from("lesson_qr_batches")
@@ -59,16 +66,17 @@ export default async function AdminLessonQrPage({
   const cards = await Promise.all(
     (codes ?? []).map(async (code) => ({
       ...code,
-      image: code.used_at
-        ? null
-        : await QRCode.toDataURL(absoluteUrl(`/lesson-qr/${code.token}`), {
-            scale: 8,
-            margin: 4,
-            errorCorrectionLevel: "M",
-          }),
+      image:
+        code.used_at || !canGenerate
+          ? null
+          : await QRCode.toDataURL(absoluteUrl(`/lesson-qr/${code.token}`), {
+              scale: 8,
+              margin: 4,
+              errorCorrectionLevel: "M",
+            }),
     })),
   );
-  const availableCount = cards.filter((card) => card.image).length;
+  const availableCount = cards.filter((card) => !card.used_at).length;
   const batchDate = new Intl.DateTimeFormat("ar-EG", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -129,11 +137,28 @@ export default async function AdminLessonQrPage({
           </form>
         ) : course && !lessonError ? (
           <p className="text-foreground/65 text-sm">
-            مفيش حصص مدفوعة بفيديو في الكورس ده.
+            مفيش حصص في الكورس ده لسه.
           </p>
         ) : null}
 
-        {lesson ? (
+        {generationIssues.length ? (
+          <section
+            aria-labelledby="qr-unavailable-heading"
+            className="border-danger/30 bg-danger/5 space-y-2 rounded-xl border p-3 sm:p-4"
+          >
+            <h2
+              id="qr-unavailable-heading"
+              className="text-danger text-sm font-black"
+            >
+              توليد أكواد QR متوقف
+            </h2>
+            <ul className="text-foreground/80 list-disc space-y-1 ps-5 text-sm">
+              {generationIssues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          </section>
+        ) : lesson ? (
           <GenerateLessonQrForm key={lesson.id} lessonId={lesson.id} />
         ) : null}
         {lessonError || batchError || codeError ? (
@@ -174,12 +199,12 @@ export default async function AdminLessonQrPage({
                   {(cards.length - availableCount).toLocaleString("ar-EG")}{" "}
                   مستخدم
                 </p>
-                {availableCount ? <PrintLessonQrButton /> : null}
+                {canGenerate && availableCount ? <PrintLessonQrButton /> : null}
               </div>
               <ul
                 className={`${styles.sheet} grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4`}
               >
-                {cards.map(({ token, position, image }) => (
+                {cards.map(({ token, position, image, used_at }) => (
                   <li
                     key={token}
                     className={`${styles.card} ${image ? "" : styles.used} flex min-w-0 flex-col items-center gap-2 rounded-xl border p-3 text-center`}
@@ -195,7 +220,7 @@ export default async function AdminLessonQrPage({
                       />
                     ) : (
                       <p className="text-foreground/65 py-4 text-sm font-bold">
-                        الكود مستخدم
+                        {used_at ? "الكود مستخدم" : "التوزيع متوقف"}
                       </p>
                     )}
                     <p className="text-sm font-bold break-words">
@@ -204,21 +229,35 @@ export default async function AdminLessonQrPage({
                     <p className="text-sm">
                       {position.toLocaleString("ar-EG")}
                     </p>
-                    {image ? (
-                      <a
-                        href={image}
-                        download={`lesson-qr-${batchId?.slice(0, 8)}-${position}.png`}
-                        className={`${styles.download} btn-secondary px-3 py-1.5 text-sm`}
+                    {!used_at && batchId ? (
+                      <div
+                        className={`${styles.actions} flex flex-wrap justify-center gap-2`}
                       >
-                        نزّل الصورة
-                      </a>
+                        {image ? (
+                          <a
+                            href={image}
+                            download={`lesson-qr-${batchId.slice(0, 8)}-${position}.png`}
+                            className="btn-secondary px-3 py-1.5 text-sm"
+                          >
+                            نزّل الصورة
+                          </a>
+                        ) : null}
+                        <DeleteLessonQrForm
+                          batchId={batchId}
+                          position={position}
+                        />
+                      </div>
                     ) : null}
                   </li>
                 ))}
               </ul>
             </>
           ) : !codeError ? (
-            <p className="text-sm">الدفعة دي مش موجودة للحصة.</p>
+            <p className="text-sm">
+              {batches.some(({ id }) => id === batchId)
+                ? "مفيش أكواد متبقية في الدفعة دي."
+                : "الدفعة دي مش موجودة للحصة."}
+            </p>
           ) : null}
         </section>
       ) : lesson && !batchError ? (

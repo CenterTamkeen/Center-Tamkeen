@@ -83,8 +83,10 @@ function AssistantDock({
   async function loadOptions() {
     setError("");
     try {
-      const query = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
-      const response = await fetch(`/api/student-assistant${query}`, {
+      const query = new URLSearchParams();
+      if (courseId) query.set("courseId", courseId);
+      if (lessonId) query.set("lessonId", lessonId);
+      const response = await fetch(`/api/student-assistant?${query}`, {
         cache: "no-store",
       });
       const result = await response.json();

@@ -37,8 +37,13 @@ export default async function StudentAssistantPage({
     .maybeSingle();
   if (error) throw error;
   const courses = student
-    ? await getAssistantCourses(supabase, student.id, targetCourse)
-    : { support: [], curriculum: [] };
+    ? await getAssistantCourses(
+        supabase,
+        student.id,
+        targetCourse,
+        targetLesson,
+      )
+    : { support: [], curriculum: [], qrLesson: null };
   return (
     <DashboardShell title="مساعد تمكين" eyebrow="لوحة الطالب">
       {student ? (

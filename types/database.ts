@@ -1254,6 +1254,10 @@ export type Database = {
         Args: { lesson_uuid: string; code_count: number };
         Returns: string;
       };
+      delete_unused_lesson_qr_code: {
+        Args: { batch_uuid: string; code_position: number };
+        Returns: string;
+      };
       redeem_lesson_qr_code: {
         Args: { qr_token: string };
         Returns: {
@@ -1304,6 +1308,15 @@ export type Database = {
       assistant_search_curriculum: {
         Args: {
           target_course_id: string;
+          requesting_student_id: string;
+          question_embedding: string;
+        };
+        Returns: { lesson_id: string; lesson_title: string; content: string }[];
+      };
+      assistant_search_lesson: {
+        Args: {
+          target_course_id: string;
+          target_lesson_id: string;
           requesting_student_id: string;
           question_embedding: string;
         };

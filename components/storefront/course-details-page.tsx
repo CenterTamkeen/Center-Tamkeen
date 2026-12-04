@@ -422,7 +422,7 @@ export async function CourseDetailsPage({
                     watermarkName={viewerName}
                     watermarkEmail={viewerEmail}
                     initialStatus={playableVideoStatus}
-                    shareAssistantContext={showAssistant && isEnrolled}
+                    shareAssistantContext={showAssistant}
                     initialProgressStatus={
                       progressByLessonId.get(playableLesson.id)?.status ??
                       "not_started"
@@ -436,7 +436,7 @@ export async function CourseDetailsPage({
                     lessons={studyLessons}
                     currentLessonId={playableLesson.id}
                   />
-                  {showAssistant && isEnrolled && (
+                  {showAssistant && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link
                         href={`/dashboard/student/assistant?course=${course.id}&lesson=${playableLesson.id}`}
