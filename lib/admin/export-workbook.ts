@@ -48,6 +48,25 @@ function styleHeaderRow(worksheet: ReturnType<Workbook["addWorksheet"]>) {
   header.height = 26;
 }
 
+function removeEmptyStudentColumns(sheet: ExportSheet): ExportSheet {
+  if (sheet.key !== "students" || sheet.rows.length === 0) return sheet;
+
+  const visibleColumns = sheet.columns
+    .map((_, index) => index)
+    .filter((index) =>
+      sheet.rows.some((row) => String(row[index] ?? "").trim()),
+    );
+  if (visibleColumns.length === 0) return sheet;
+
+  return {
+    ...sheet,
+    columns: visibleColumns.map((index) => sheet.columns[index]),
+    rows: sheet.rows.map((row) =>
+      visibleColumns.map((index) => row[index] ?? ""),
+    ),
+  };
+}
+
 export async function buildExportWorkbook(
   sheets: ExportSheet[],
   { includeSummary = true } = {},
@@ -56,12 +75,13 @@ export async function buildExportWorkbook(
 
   workbook.creator = "سنتر تمكين";
   workbook.created = new Date();
+  const visibleSheets = sheets.map(removeEmptyStudentColumns);
 
   if (includeSummary) {
-    styleHeaderRow(addSummarySheet(workbook, sheets));
+    styleHeaderRow(addSummarySheet(workbook, visibleSheets));
   }
 
-  for (const sheet of sheets) {
+  for (const sheet of visibleSheets) {
     const worksheet = workbook.addWorksheet(toSafeSheetName(sheet.name), {
       views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }],
     });
@@ -72,11 +92,30 @@ export async function buildExportWorkbook(
     }));
 
     styleHeaderRow(worksheet);
+    const wrappedColumns = sheet.columns
+      .map((column, index) => ({ ...column, index }))
+      .filter((column) => column.wrapText);
 
     for (const row of sheet.rows) {
       const addedRow = worksheet.addRow(row);
 
       addedRow.alignment = { vertical: "top", wrapText: false };
+
+      let lineCount = 1;
+      for (const { index, width } of wrappedColumns) {
+        const cell = addedRow.getCell(index + 1);
+        cell.alignment = { vertical: "top", wrapText: true };
+        const charsPerLine = Math.max(1, Math.floor(width * 0.8));
+        const cellLines = String(row[index] ?? "")
+          .split("\n")
+          .reduce(
+            (count, line) =>
+              count + Math.max(1, Math.ceil(line.length / charsPerLine)),
+            0,
+          );
+        lineCount = Math.max(lineCount, cellLines);
+      }
+      if (lineCount > 1) addedRow.height = Math.min(409.5, lineCount * 16 + 4);
 
       if (addedRow.number % 2 === 1) {
         addedRow.fill = {

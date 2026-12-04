@@ -219,12 +219,9 @@ export async function buildTeacherStudentsSheet(
       { header: "سبب الحظر", width: 26 },
       { header: "المدرس", width: 28 },
       { header: "عدد الكورسات", width: 16 },
-      { header: "الكورسات وتواريخ الاشتراك", width: 64 },
+      { header: "الكورسات وتواريخ الاشتراك", width: 64, wrapText: true },
       { header: "تاريخ التسجيل", width: 20 },
       { header: "آخر تحديث", width: 20 },
-      { header: "رابط الصورة", width: 36 },
-      { header: "معرّف الطالب", width: 38 },
-      { header: "معرّف الحساب", width: 38 },
     ],
     rows: students.map((student) => [
       student.profile?.full_name ?? "",
@@ -245,12 +242,9 @@ export async function buildTeacherStudentsSheet(
           ({ course, enrolled_at }) =>
             `${course?.title ?? "كورس غير معروف"} (${formatDateTime(enrolled_at)})`,
         )
-        .join(" | "),
+        .join("\n"),
       formatDateTime(student.created_at),
       formatDateTime(student.updated_at),
-      student.photo_url ?? student.profile?.avatar_url ?? "",
-      student.id,
-      student.profile_id,
     ]),
   };
 }
@@ -499,15 +493,12 @@ export async function buildExportSheets(
           { header: "الحالة", width: 10 },
           { header: "سبب الحظر", width: 24 },
           { header: "عدد الكورسات", width: 12 },
-          { header: "الكورسات المشترك فيها", width: 48 },
+          { header: "الكورسات المشترك فيها", width: 48, wrapText: true },
           { header: "المدرسين", width: 32 },
           { header: "عدد الطلبات", width: 11 },
           { header: "إجمالي المدفوع", width: 14 },
           { header: "تاريخ التسجيل", width: 18 },
           { header: "آخر تحديث", width: 18 },
-          { header: "رابط الصورة", width: 34 },
-          { header: "معرّف الطالب", width: 38 },
-          { header: "معرّف الحساب", width: 38 },
         ],
         rows: (tables.students ?? []).map((student) => {
           const studentEnrollments = enrollmentsByStudent.get(student.id) ?? [];
@@ -548,17 +539,12 @@ export async function buildExportSheets(
             studentEnrollments.length,
             studentEnrollments
               .map((enrollment) => courseTitle(enrollment.course_id))
-              .join(" | "),
+              .join("\n"),
             teacherNames.join(" | "),
             studentOrders.length,
             totalPaid,
             formatDateTime(student.created_at),
             formatDateTime(student.updated_at),
-            student.photo_url ??
-              profileById.get(student.profile_id)?.avatar_url ??
-              "",
-            student.id,
-            student.profile_id,
           ];
         }),
       };
@@ -1060,7 +1046,6 @@ export async function buildExportSheets(
           { header: "مادة المدرس", width: 18 },
           { header: "تاريخ التسجيل", width: 18 },
           { header: "آخر تحديث", width: 18 },
-          { header: "معرّف الحساب", width: 38 },
         ],
         rows: (tables.profiles ?? []).map((profile) => {
           const student = studentByProfile.get(profile.id);
@@ -1075,7 +1060,6 @@ export async function buildExportSheets(
             teacherByProfile.get(profile.id)?.subject ?? "",
             formatDateTime(profile.created_at),
             formatDateTime(profile.updated_at),
-            profile.id,
           ];
         }),
       };

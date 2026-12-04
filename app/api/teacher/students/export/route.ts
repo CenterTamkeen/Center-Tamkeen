@@ -57,7 +57,7 @@ export async function GET(request: Request) {
             { header: "الاسم الكامل", width: 30 },
             { header: "رقم الطالب", width: 18 },
             { header: "المدرسة", width: 28 },
-            { header: "الكورسات وتواريخ الاشتراك", width: 64 },
+            { header: "الكورسات وتواريخ الاشتراك", width: 64, wrapText: true },
             { header: "الحالة", width: 12 },
             { header: "سبب الحظر", width: 26 },
           ],
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
                   ({ course, enrolled_at }) =>
                     `${course?.title ?? "كورس غير معروف"} (${dateFormatter.format(new Date(enrolled_at))})`,
                 )
-                .join(" | "),
+                .join("\n"),
               block ? "محظور" : "نشط",
               block?.reason ?? "",
             ];

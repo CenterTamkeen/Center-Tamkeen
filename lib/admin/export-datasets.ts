@@ -193,7 +193,11 @@ export function isExportDatasetKey(value: string): value is ExportDatasetKey {
   return exportDatasetKeys.includes(value as ExportDatasetKey);
 }
 
-export type ExportColumn = { header: string; width: number };
+export type ExportColumn = {
+  header: string;
+  width: number;
+  wrapText?: boolean;
+};
 export type ExportCell = string | number;
 export type ExportSheetBody = {
   columns: ExportColumn[];
