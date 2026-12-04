@@ -71,8 +71,8 @@ export async function POST(request: Request) {
         .eq("id", lessonId)
         .eq("course_id", courseId)
         .maybeSingle(),
-      admin.rpc("can_access_course", {
-        course_uuid: courseId,
+      admin.rpc("can_access_lesson", {
+        lesson_uuid: lessonId,
         student_uuid: student.id,
       }),
     ]);

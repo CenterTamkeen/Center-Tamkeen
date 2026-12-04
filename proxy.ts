@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { getRoleHomePath, type AppRole } from "@/lib/auth/roles";
+import { getLessonQrReturnPath } from "@/lib/storefront/lesson-qr";
 import type { Database } from "@/types/database";
 
 const authRoutes = ["/login", "/signup", "/forgot-password"];
@@ -111,6 +112,13 @@ export async function proxy(request: NextRequest) {
   }
 
   if (profile && isRoute(pathname, authRoutes)) {
+    const lessonQrReturnPath =
+      pathname === "/login" && profile.role === "student"
+        ? getLessonQrReturnPath(request.nextUrl.searchParams.get("next"))
+        : undefined;
+    if (lessonQrReturnPath) {
+      return redirectTo(request, lessonQrReturnPath, response);
+    }
     return redirectTo(request, getRoleHomePath(profile.role), response);
   }
 

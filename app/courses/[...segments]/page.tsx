@@ -71,7 +71,12 @@ export default async function CoursePage({
     }
 
     if (course.teacher?.slug) {
-      redirect(buildCourseHref(course));
+      const href = buildCourseHref(course);
+      redirect(
+        selectedLessonId
+          ? `${href}?lesson=${encodeURIComponent(selectedLessonId)}#study`
+          : href,
+      );
     }
   }
 

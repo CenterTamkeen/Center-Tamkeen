@@ -45,6 +45,13 @@ const links = [
     ),
   },
   {
+    href: "/dashboard/admin/lesson-qr",
+    label: "QR الحصص",
+    icon: (
+      <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM21 14v3M14 21h3m4-1v1" />
+    ),
+  },
+  {
     href: "/dashboard/admin/announcements",
     label: "الإعلانات",
     icon: (

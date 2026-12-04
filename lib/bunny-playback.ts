@@ -48,7 +48,11 @@ export async function getAuthorizedLessonPlaybackUrl(lessonId: string) {
   }
 
   if (!lesson.is_free_preview) {
-    const isAllowed = await canWatchCourseVideo(lesson.course_id, user.id);
+    const isAllowed = await canWatchLessonVideo(
+      lesson.id,
+      lesson.course_id,
+      user.id,
+    );
 
     if (!isAllowed) {
       return null;
@@ -174,7 +178,7 @@ async function recordStudentLessonPlayback({
  * - Free-preview lessons: any authenticated user.
  * - Admin: always allowed.
  * - Teacher: allowed if they own the course.
- * - Student: allowed only with an active enrollment in the course.
+ * - Student: allowed with course enrollment or individual lesson access.
  */
 export async function getAuthorizedBunnyPlaybackUrl(lessonId: string) {
   const supabase = await createClient();
@@ -239,9 +243,9 @@ export async function getAuthorizedBunnyPlaybackUrl(lessonId: string) {
       }
 
       const { data: canAccess, error: accessError } = await admin.rpc(
-        "can_access_course",
+        "can_access_lesson",
         {
-          course_uuid: video.courseId,
+          lesson_uuid: video.lessonId,
           student_uuid: student.id,
         },
       );
@@ -265,7 +269,11 @@ export async function getAuthorizedBunnyPlaybackUrl(lessonId: string) {
   };
 }
 
-async function canWatchCourseVideo(courseId: string, userId: string) {
+async function canWatchLessonVideo(
+  lessonId: string,
+  courseId: string,
+  userId: string,
+) {
   const supabase = await createClient();
   const { data: profile } = await supabase
     .from("profiles")
@@ -314,8 +322,8 @@ async function canWatchCourseVideo(courseId: string, userId: string) {
       return false;
     }
 
-    const { data, error } = await admin.rpc("can_access_course", {
-      course_uuid: courseId,
+    const { data, error } = await admin.rpc("can_access_lesson", {
+      lesson_uuid: lessonId,
       student_uuid: student.id,
     });
 

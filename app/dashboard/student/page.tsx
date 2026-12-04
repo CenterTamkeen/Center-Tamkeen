@@ -9,6 +9,7 @@ import { requireRole } from "@/lib/auth/roles";
 import { getProfileNotifications } from "@/lib/notifications/data";
 import { getStudentDashboard } from "@/lib/student/data";
 import { buildCourseHref } from "@/lib/storefront/links";
+import { createClient } from "@/lib/supabase/server";
 import { gradeLabels, sectionLabels } from "@/lib/validations/auth";
 
 export const metadata: Metadata = {
@@ -65,9 +66,11 @@ function StudentStatCard({
 
 export default async function StudentDashboardPage() {
   const { profile } = await requireRole("student", "/dashboard/student");
-  const [dashboard, notifications] = await Promise.all([
+  const supabase = await createClient();
+  const [dashboard, notifications, { data: qrLessons }] = await Promise.all([
     getStudentDashboard(profile.id),
     getProfileNotifications(profile.id),
+    supabase.rpc("get_student_qr_lessons"),
   ]);
 
   if (!dashboard) {
@@ -108,6 +111,34 @@ export default async function StudentDashboardPage() {
       title={`مرحبًا يا ${profile.full_name}`}
       eyebrow="لوحة الطالب"
     >
+      {qrLessons?.length ? (
+        <section className="card-modern space-y-3 p-5">
+          <h2 className="text-lg font-black">الحصص المفعّلة بـ QR</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {qrLessons.map((lesson) => {
+              const href = buildCourseHref({
+                id: lesson.course_id,
+                teacher: { slug: lesson.teacher_slug },
+              });
+              return (
+                <li key={lesson.lesson_id}>
+                  <Link
+                    href={`${href}?lesson=${lesson.lesson_id}#study`}
+                    className="hover:bg-primary-500/10 block rounded-xl border p-3"
+                  >
+                    <span className="block font-bold">
+                      {lesson.lesson_title}
+                    </span>
+                    <span className="text-foreground/65 text-sm">
+                      {lesson.course_title}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
       {assistantsEnabled() && (
         <section className="border-border bg-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 sm:p-5">
           <div>

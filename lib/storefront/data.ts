@@ -860,7 +860,10 @@ async function getStudentEnrollmentCourseIds(studentId: string) {
   return (data ?? []).map((enrollment) => enrollment.course_id);
 }
 
-export async function getCurrentStudentCourseProgress(courseId: string) {
+export async function getCurrentStudentCourseProgress(
+  courseId: string,
+  accessibleLessonIds?: string[],
+) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -903,26 +906,28 @@ export async function getCurrentStudentCourseProgress(courseId: string) {
     };
   }
 
-  const { data: canAccess, error: accessError } = await admin.rpc(
-    "can_access_course",
-    {
-      course_uuid: courseId,
-      student_uuid: student.id,
-    },
-  );
+  if (!accessibleLessonIds) {
+    const { data: canAccess, error: accessError } = await admin.rpc(
+      "can_access_course",
+      {
+        course_uuid: courseId,
+        student_uuid: student.id,
+      },
+    );
 
-  if (accessError || !canAccess) {
-    return {
-      studentId: student.id,
-      progress: [] as LessonProgressRow[],
-    };
+    if (accessError || !canAccess) {
+      return { studentId: student.id, progress: [] as LessonProgressRow[] };
+    }
   }
 
-  const { data, error } = await admin
+  const progressQuery = admin
     .from("lesson_progress")
     .select("*")
     .eq("student_id", student.id)
     .eq("course_id", courseId);
+  const { data, error } = await (accessibleLessonIds
+    ? progressQuery.in("lesson_id", accessibleLessonIds)
+    : progressQuery);
 
   if (error) {
     if (!isMissingTable(error, "lesson_progress")) {
@@ -1040,8 +1045,7 @@ export async function getCourseById(id: string) {
     return null;
   }
 
-  // RLS intentionally exposes only preview lesson content to non-enrolled
-  // students. Read a safe lesson index separately with the server-only admin
+  // Read a safe lesson index separately with the server-only admin
   // client so the public course page can show locked lesson titles without
   // exposing videos, attachments, or quiz questions.
   const admin = getAdminClient();

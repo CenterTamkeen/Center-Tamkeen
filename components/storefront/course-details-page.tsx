@@ -122,12 +122,22 @@ export async function CourseDetailsPage({
     await getCurrentStudentEnrollmentCourseIds([course.id])
   ).includes(course.id);
   const previewLesson = course.lessons.find((lesson) => lesson.is_free_preview);
-  // Non-enrolled viewers receive a safe lesson index for the outline, while
-  // video, attachment, and quiz details remain limited by RLS.
+  const activatedLessons =
+    isStudent && !isEnrolled
+      ? course.lessons.filter(
+          (lesson) => !lesson.is_free_preview && hasPlayableVideo(lesson),
+        )
+      : [];
+  const activatedLessonIds = activatedLessons.map((lesson) => lesson.id);
+  const studyLessons = isEnrolled ? course.lessons : activatedLessons;
   const lessonCount = course.lessonCount;
-  const courseProgress = isEnrolled
-    ? await getCurrentStudentCourseProgress(course.id)
-    : { studentId: null, progress: [] };
+  const courseProgress =
+    isEnrolled || activatedLessonIds.length
+      ? await getCurrentStudentCourseProgress(
+          course.id,
+          isEnrolled ? undefined : activatedLessonIds,
+        )
+      : { studentId: null, progress: [] };
   const currentStudentReview = courseProgress.studentId
     ? course.reviews.find(
         (review) => review.student_id === courseProgress.studentId,
@@ -146,20 +156,15 @@ export async function CourseDetailsPage({
     lessonCount > 0
       ? Math.round((completedLessonCount / lessonCount) * 100)
       : 0;
-  const autoSelectedLesson = isEnrolled
-    ? (course.lessons.find(
-        (lesson) =>
-          hasPlayableVideo(lesson) &&
-          progressByLessonId.get(lesson.id)?.status !== "completed",
-      ) ?? course.lessons.find(hasPlayableVideo))
-    : undefined;
-  const explicitlySelectedLesson =
-    selectedLessonId && isEnrolled
-      ? course.lessons.find(
-          (lesson) =>
-            lesson.id === selectedLessonId && hasPlayableVideo(lesson),
-        )
-      : undefined;
+  const autoSelectedLesson =
+    studyLessons.find(
+      (lesson) =>
+        hasPlayableVideo(lesson) &&
+        progressByLessonId.get(lesson.id)?.status !== "completed",
+    ) ?? studyLessons.find(hasPlayableVideo);
+  const explicitlySelectedLesson = studyLessons.find(
+    (lesson) => lesson.id === selectedLessonId && hasPlayableVideo(lesson),
+  );
   const playableLesson = explicitlySelectedLesson ?? autoSelectedLesson;
   const showAssistant = isStudent && assistantsEnabled();
   const assistantLesson =
@@ -417,7 +422,7 @@ export async function CourseDetailsPage({
                     watermarkName={viewerName}
                     watermarkEmail={viewerEmail}
                     initialStatus={playableVideoStatus}
-                    shareAssistantContext={showAssistant}
+                    shareAssistantContext={showAssistant && isEnrolled}
                     initialProgressStatus={
                       progressByLessonId.get(playableLesson.id)?.status ??
                       "not_started"
@@ -428,10 +433,10 @@ export async function CourseDetailsPage({
                   />
                   <LessonNavigation
                     courseHref={courseHref}
-                    lessons={course.lessons}
+                    lessons={studyLessons}
                     currentLessonId={playableLesson.id}
                   />
-                  {showAssistant && (
+                  {showAssistant && isEnrolled && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link
                         href={`/dashboard/student/assistant?course=${course.id}&lesson=${playableLesson.id}`}
@@ -481,6 +486,7 @@ export async function CourseDetailsPage({
                 courseHref={courseHref}
                 courseThumbnailUrl={course.thumbnail_url}
                 isEnrolled={isEnrolled}
+                activatedLessonIds={activatedLessonIds}
                 playableLessonId={playableLesson?.id}
                 progress={courseProgress.progress.map((item) => ({
                   lessonId: item.lesson_id,

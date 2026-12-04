@@ -1,0 +1,37 @@
+@media print {
+  :global(body):has(.sheet) {
+    display: block;
+    background: white;
+    color: black;
+  }
+
+  :global(body):has(.sheet) :not(:has(.sheet), .sheet, .sheet *) {
+    display: none !important;
+  }
+
+  :global(body) :has(.sheet) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .sheet {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8mm;
+  }
+
+  .sheet .card {
+    break-inside: avoid;
+    border: 1px solid #aaa;
+    color: black;
+  }
+
+  .sheet .used,
+  .sheet .download {
+    display: none;
+  }
+}

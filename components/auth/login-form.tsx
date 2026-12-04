@@ -15,6 +15,7 @@ type LoginValues = z.infer<typeof loginSchema>;
 
 type LoginFormProps = {
   notice?: string;
+  lessonQrReturnPath?: string;
 };
 
 function FieldError({
@@ -96,7 +97,7 @@ function StatusMessage({ state }: { state: ActionState }) {
   );
 }
 
-export function LoginForm({ notice }: LoginFormProps) {
+export function LoginForm({ notice, lessonQrReturnPath }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(
     loginAction,
     initialActionState,
@@ -126,6 +127,9 @@ export function LoginForm({ notice }: LoginFormProps) {
         }
       }}
     >
+      {lessonQrReturnPath ? (
+        <input type="hidden" name="next" value={lessonQrReturnPath} />
+      ) : null}
       {notice ? (
         <div
           className="animate-slide-down text-primary-700 flex items-center gap-2 rounded-xl px-4 py-3 text-sm"

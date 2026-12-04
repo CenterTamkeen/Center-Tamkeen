@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
+import { getLessonQrReturnPath } from "@/lib/storefront/lesson-qr";
 
 export const metadata: Metadata = {
   title: "تسجيل الدخول",
+  referrer: "no-referrer",
 };
 
 type LoginPageProps = {
@@ -25,7 +27,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       title="تسجيل الدخول"
       description="ادخل لحسابك عشان توصل للوحة المناسبة حسب صلاحيتك: طالب، مدرس، أو إدارة تمكين."
     >
-      <LoginForm notice={notice} />
+      <LoginForm
+        notice={notice}
+        lessonQrReturnPath={getLessonQrReturnPath(params.next)}
+      />
     </AuthShell>
   );
 }

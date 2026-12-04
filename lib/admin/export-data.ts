@@ -40,6 +40,8 @@ const tableOrderColumns: Record<TableName, string[]> = {
   teacher_earnings: ["created_at", "id"],
   student_blocks: ["created_at", "id"],
   activation_codes: ["created_at", "id"],
+  lesson_qr_batches: ["created_at", "id"],
+  lesson_qr_codes: ["batch_id", "position"],
   activation_code_attempts: ["attempted_at", "id"],
   notifications: ["created_at", "id"],
   hero_announcements: ["created_at", "id"],

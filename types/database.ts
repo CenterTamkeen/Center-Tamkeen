@@ -806,6 +806,46 @@ export type Database = {
           },
         ];
       };
+      lesson_qr_batches: {
+        Row: {
+          id: string;
+          lesson_id: string;
+          created_by_profile_id: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "lesson_qr_batches_lesson_id_fkey";
+            columns: ["lesson_id"];
+            isOneToOne: false;
+            referencedRelation: "lessons";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      lesson_qr_codes: {
+        Row: {
+          token: string;
+          batch_id: string;
+          lesson_id: string;
+          position: number;
+          used_at: string | null;
+          used_by_student_id: string | null;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          {
+            foreignKeyName: "lesson_qr_codes_batch_id_lesson_id_fkey";
+            columns: ["batch_id", "lesson_id"];
+            isOneToOne: false;
+            referencedRelation: "lesson_qr_batches";
+            referencedColumns: ["id", "lesson_id"];
+          },
+        ];
+      };
       activation_codes: {
         Row: {
           id: string;
@@ -1206,6 +1246,40 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      can_access_lesson: {
+        Args: { lesson_uuid: string; student_uuid?: string };
+        Returns: boolean;
+      };
+      generate_lesson_qr_batch: {
+        Args: { lesson_uuid: string; code_count: number };
+        Returns: string;
+      };
+      redeem_lesson_qr_code: {
+        Args: { qr_token: string };
+        Returns: {
+          course_id: string;
+          lesson_id: string;
+          teacher_slug: string | null;
+        }[];
+      };
+      get_student_qr_lessons: {
+        Args: never;
+        Returns: {
+          lesson_id: string;
+          lesson_title: string;
+          course_id: string;
+          course_title: string;
+          teacher_slug: string | null;
+        }[];
+      };
+      get_lesson_qr_redemptions: {
+        Args: { lesson_uuid: string };
+        Returns: {
+          student_id: string;
+          student_name: string;
+          redeemed_at: string;
+        }[];
+      };
       assistant_consume_request: {
         Args: { request_profile_id: string };
         Returns: boolean;

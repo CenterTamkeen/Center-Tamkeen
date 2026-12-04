@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { LessonQrRoster } from "@/components/dashboard/lesson-qr-roster";
 import { CurriculumSourceEditor } from "@/components/teacher/curriculum-source-editor";
 import { LessonManager } from "@/components/teacher/lesson-manager";
 import { assistantsEnabled } from "@/lib/assistant/config";
@@ -14,14 +15,21 @@ import {
 
 type LessonsPageProps = {
   params: Promise<{ courseId: string }>;
+  searchParams: Promise<{ qrLesson?: string | string[] }>;
 };
 
 export const metadata: Metadata = {
   title: "حصص الكورس",
 };
 
-export default async function CourseLessonsPage({ params }: LessonsPageProps) {
-  const { courseId } = await params;
+export default async function CourseLessonsPage({
+  params,
+  searchParams,
+}: LessonsPageProps) {
+  const [{ courseId }, { qrLesson }] = await Promise.all([
+    params,
+    searchParams,
+  ]);
   const { profile } = await requireRole(
     "teacher",
     "/dashboard/teacher/courses",
@@ -41,6 +49,8 @@ export default async function CourseLessonsPage({ params }: LessonsPageProps) {
     notFound();
   }
 
+  const rosterLesson = lessons.find((lesson) => lesson.id === qrLesson);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -52,6 +62,38 @@ export default async function CourseLessonsPage({ params }: LessonsPageProps) {
           رجوع للكورسات
         </Link>
       </div>
+      {lessons.length ? (
+        <form
+          action="#qr-roster"
+          className="glass-panel-strong flex flex-wrap items-end gap-2 rounded-2xl p-4 sm:p-5"
+        >
+          <label className="min-w-0 flex-1 basis-52 space-y-2 text-sm font-bold">
+            <span>كشف تفعيل الحصص بالـ QR</span>
+            <select
+              name="qrLesson"
+              defaultValue={rosterLesson?.id ?? ""}
+              required
+              className="field"
+            >
+              <option disabled value="">
+                اختار الحصة
+              </option>
+              {lessons.map((lesson) => (
+                <option key={lesson.id} value={lesson.id}>
+                  {lesson.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn-secondary">اعرض كشف الطلاب</button>
+        </form>
+      ) : null}
+      {rosterLesson ? (
+        <LessonQrRoster
+          lessonId={rosterLesson.id}
+          lessonTitle={rosterLesson.title}
+        />
+      ) : null}
       {assistantsEnabled() && (
         <CurriculumSourceEditor
           courseId={course.id}

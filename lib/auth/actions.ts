@@ -9,6 +9,7 @@ import { deleteImageByUrl, uploadImage } from "@/lib/cloudinary";
 import { sendEmail } from "@/lib/email/smtp";
 import { getPasswordResetEmailHtml } from "@/lib/email/templates";
 import { getRoleHomePath } from "@/lib/auth/roles";
+import { getLessonQrReturnPath } from "@/lib/storefront/lesson-qr";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -250,7 +251,11 @@ export async function loginAction(
     );
   }
 
-  redirect(getRoleHomePath(profile.role));
+  const lessonQrReturnPath =
+    profile.role === "student"
+      ? getLessonQrReturnPath(getString(formData, "next"))
+      : undefined;
+  redirect(lessonQrReturnPath ?? getRoleHomePath(profile.role));
 }
 
 export async function signOutAction() {

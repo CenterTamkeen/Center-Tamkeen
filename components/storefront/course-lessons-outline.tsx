@@ -18,20 +18,21 @@ type CourseLessonsOutlineProps = {
   courseHref: string;
   courseThumbnailUrl: string | null;
   isEnrolled: boolean;
+  activatedLessonIds: string[];
   playableLessonId?: string;
   progress: { lessonId: string; status: string }[];
 };
 
 function LessonProgressBadge({
-  isEnrolled,
+  canStudy,
   isStarted,
   isCompleted,
 }: {
-  isEnrolled: boolean;
+  canStudy: boolean;
   isStarted: boolean;
   isCompleted: boolean;
 }) {
-  if (!isEnrolled) {
+  if (!canStudy) {
     return null;
   }
 
@@ -65,6 +66,7 @@ export function CourseLessonsOutline({
   courseHref,
   courseThumbnailUrl,
   isEnrolled,
+  activatedLessonIds,
   playableLessonId,
   progress,
 }: CourseLessonsOutlineProps) {
@@ -87,9 +89,11 @@ export function CourseLessonsOutline({
 
   function renderLesson(lesson: CourseLessonDetails) {
     const isCurrentLesson = playableLessonId === lesson.id;
+    const isActivated = activatedLessonIds.includes(lesson.id);
+    const canStudy = isEnrolled || isActivated;
     const canPlay =
-      isEnrolled && Boolean(lesson.bunny_video_id || lesson.youtube_video_id);
-    const isLocked = !isEnrolled && !lesson.is_free_preview;
+      canStudy && Boolean(lesson.bunny_video_id || lesson.youtube_video_id);
+    const isLocked = !canStudy && !lesson.is_free_preview;
     const lessonUrl = canPlay
       ? `${courseHref}?lesson=${lesson.id}#study`
       : undefined;
@@ -153,7 +157,7 @@ export function CourseLessonsOutline({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <LessonProgressBadge
-            isEnrolled={isEnrolled}
+            canStudy={canStudy}
             isStarted={Boolean(progressStatus)}
             isCompleted={progressStatus === "completed"}
           />
@@ -172,10 +176,10 @@ export function CourseLessonsOutline({
             >
               Preview
             </span>
-          ) : !isEnrolled ? (
+          ) : isLocked ? (
             <span className="text-foreground/45 inline-flex items-center gap-1.5 text-xs font-black">
-              {isLocked ? <LockClosedIcon className="size-3.5" /> : null}
-              {isLocked ? "اشترك لفتح الحصة" : "متاحة Preview"}
+              <LockClosedIcon className="size-3.5" />
+              الحصة مقفولة
             </span>
           ) : null}
         </div>
